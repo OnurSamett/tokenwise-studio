@@ -13,7 +13,7 @@ Coordinate Claude, Codex, Gemini, Cursor and other workers, review changes in is
   <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/github/package-json/v/OnurSamett/tokenwise-studio?label=version"></a>
 </p>
 
-<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
+<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#preview">Preview</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
 
 <p align="center"><b>Getting started:</b> <a href="docs/getting-started.md">English</a> · <a href="docs/baslangic.md">Türkçe</a> · <a href="docs/setup-es.md">Español</a> · <a href="docs/setup-de.md">Deutsch</a> · <a href="docs/setup-fr.md">Français</a></p>
 
@@ -28,6 +28,41 @@ You describe a task in one chat. The selected orchestrator can plan it and hand 
 ![Studio workflow: task, agents, isolated Git worktrees, review and apply, with usage and limits](assets/studio-workflow.png)
 
 *Illustrative workflow. Available agents depend on your setup; writing workers use isolated Git worktrees.*
+
+## Preview
+
+> These screenshots use sample data from the Orbit project in a local development build. The [public installer](#install) does not include these updates yet.
+
+### Match the model to the work
+
+A typo in a heading can be a good job for Luna. Studio suggests the switch right beside your draft. With automatic routing on, Studio can choose a lighter model and reduce effort for routine edits.
+
+[![Studio suggesting Luna for a small correction](assets/studio-advice.png)](assets/studio-advice.png)
+
+For harder work, such as planning a database migration across multiple services, Studio can suggest Astra and explain the quota trade-off. Automatic Astra selection requires a supported Codex model, project permission and an explicit opt-in under **Settings → Models**.
+
+### Select an element and describe the change
+
+[![Studio with a live Orbit page and a draft targeting its trail button](assets/studio-visual.png)](assets/studio-visual.png)
+
+Open a static HTML file, choose **Visual edit** and select a button. Studio puts its selector and file path in an editable draft. The preview refreshes when the HTML or linked local CSS changes. Project scripts stay disabled.
+
+### See how the team worked
+
+[![Sample completion, time, token usage and cost by teammate in Activity](assets/studio-insights.png)](assets/studio-insights.png)
+
+**Activity → Insights** groups project runs by agent and model. Completion tracks execution outcomes, not answer quality. Reported costs can be partial. The example numbers above are illustrative.
+
+| While you work | What Studio does |
+| --- | --- |
+| **Ask · Review · Full Auto** | Answer without edits, prepare changes for approval, or apply routine work with checks for sensitive changes. |
+| **Self Review** | Optionally run a separate read-only review before routine Full Auto merges. This can use an extra model call. |
+| **Smart Resume** | Continue a failed or stopped task in the same thread with recent worker results. |
+| **Branch chat** | Start another conversation from a previous turn. Both conversations share project files. |
+| **Rewind** | Preview and confirm the changes Studio applied in this chat since a selected turn. Conflicting edits or missing snapshots block the restore. |
+| **Voice** | Dictate a draft and listen to replies where speech is supported. |
+
+[Explore the preview in English or Turkish](https://tokenwise.site/studio/#studio-preview)
 
 ## Usage and cost
 
