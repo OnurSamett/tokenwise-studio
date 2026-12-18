@@ -248,7 +248,7 @@ test("workers get an allow-listed environment: only their own provider's keys (L
     OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a", GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n", OLLAMA_API_KEY: "l", CURSOR_API_KEY: "c",
     AWS_SECRET_ACCESS_KEY: "s", TOKENWISE_FREE_KEY: "f", TOKENWISE_FREE_BASE: "https://b", HF_TOKEN: "h", SSH_AUTH_SOCK: "/s" };
   const keys = (agent, via) => Object.keys(workerEnv(agent, via, env)).sort();
-  const base = ["HOME", "HTTPS_PROXY", "LANG", "LC_ALL", "PATH", "TOKENWISE_FREE_BASE"];
+  const base = ["HOME", "HTTPS_PROXY", "LANG", "LC_ALL", "PATH", "TOKENWISE_FREE_BASE", "TOKENWISE_PERMISSION"];
   assert.deepEqual(keys("codex"), [...base, "OPENAI_API_KEY"].sort());
   assert.deepEqual(keys("claude"), [...base, "ANTHROPIC_API_KEY"].sort());
   assert.deepEqual(keys("gemini"), [...base, "GEMINI_API_KEY"].sort());

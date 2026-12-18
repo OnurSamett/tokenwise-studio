@@ -1,14 +1,11 @@
 // One isolated server/module instance per project. Never mutate a live project's
 // Jobs or Chats when a different project is selected in the window.
-import fs from "node:fs";
-import path from "node:path";
+import { projectKey } from "./projectid.js";
 
 const runtimes = new Map();
 const pending = new Map();
 let nextId = 0;
-export function projectKey(p) {
-  try { return fs.realpathSync(p); } catch { return path.resolve(p); }
-}
+export { projectKey };
 export function rememberRuntime(p, url, isBusy = null) {
   const key = projectKey(p);
   runtimes.set(key, { ...runtimes.get(key), url, isBusy });

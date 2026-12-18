@@ -1,0 +1,7 @@
+.visual-toolbar {padding:10px 14px;gap:6px;border-bottom:1px solid var(--line)}
+.visual-toolbar button {border-radius:999px;min-height:30px}
+.visual-toolbar button:first-child::before {content:"";width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.visual-toolbar button:first-child[aria-pressed=true]::before {background:var(--ok)}
+.visual-toolbar span {margin-left:auto;max-width:100%;overflow-wrap:anywhere;font-size:var(--fs-sm);color:var(--muted)}
+.visual-stage {min-height:0;overflow:hidden}
+.visual-stage iframe {position:absolute;inset:0}

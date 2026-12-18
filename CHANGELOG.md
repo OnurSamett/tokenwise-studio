@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.11.0
+
+[Watch the animated tour](https://tokenwise.site/studio/#studio-tour)
+
+- Meet Atlas, Leo, Nova, Mira, Sage and Pixel. Select your project team and choose Ask, Review or Full Auto.
+- Automatic routing picks a model and reasoning effort for the task. Inline suggestions explain when a lighter model may suffice or Astra could help. Automatic Astra use requires explicit opt-in, project permission and availability.
+- Optional Self Review can add a read-only review before routine Full Auto changes. It may use an extra model call.
+- Select elements in static HTML previews to draft changes. Linked local CSS is supported and page scripts stay disabled.
+- Branch a conversation while sharing project files, resume stopped work, or preview and confirm a rewind of applied changes. Rewind checks for conflicting edits.
+- Compare completion, duration, tokens and reported costs in Activity → Insights. Dictate drafts and listen to replies on supported systems.
+
+- Simpler screens. The main screen is for writing a task and reading the answer; everything else has one home.
+  - Settings: eight short categories (General, Connections, Models, Team, Permissions & safety, Limits, Project, Advanced), a search field that finds every option, and rare options folded under "Advanced" in each category. Custom API connections, the team screen, plan limits, usage, the model guide, project instructions, memory and backups are all here.
+  - Model menu: Auto first, then connected models, then effort. One line about limits, only near or at the limit. Free and Fast mode moved to Settings.
+  - Sidebar: New task, search, the bots listed by name and role (click to open the team), chats, Settings. The More menu is gone. Folder headings appear with the first folder; "New folder" is in a chat's "…" menu and the command palette. A plan limit is mentioned only when a connected plan is near or at it.
+  - Top bar: project, chat title, Activity, Workspace. The bell is now part of Activity, with one dot when something is unread or waits for review. The Git branch is in the project menu.
+  - Answers: one status line with the bot while a turn runs; afterwards one "Details" line holds steps, thinking, workers, model, effort, time, tokens and cost. A failed or stopped turn, skipped commands, failed workers and tests, and changes that are not applied yet always stay on screen with their action (`ui/turn-facts.js`).
+  - Composer: attachments, mentions, a team for one message and model comparison are removable chips, shown only while set. Ask, Full Auto and Full Permission are always shown while active, as before.
+  - Activity: overview with notifications, tasks, workflows and comparisons; one action per card, the rest behind "…".
+  - Command palette: every moved function and every single setting can be found by typing.
+- Connected services only: model picker, team picker and drawer, @ menu, single-worker and compare lists, Settings default model, plan limits and budget gauges show only services that are signed in. A saved choice on a disconnected service stays visible, marked "not connected", and is never rewritten. In the team view a role on a disconnected service shows the worker the server will really use. Images (Codex only) becomes one line when Codex is not connected. A status of "checking" or a failed check never hides a connected service (`ui/providers.js`, last known words kept in localStorage).
+- Connections screen: "Connected" and "Not connected" groups for Claude, Codex, Gemini, Cursor, Free API and Local, one action per row ("Sign in" or "Install guide"). "Sign in" opens Terminal on macOS with a fixed command chosen by service id (`POST /api/signin/<id>`, allow-list, no client text reaches the command); elsewhere the command is shown with Copy. The screen re-checks that service every 3 s for up to 3 minutes and on window focus; pickers update without a reload. `GET /api/doctor?fresh=<service>` skips the 60 s cache for one service. The setup guide now opens this screen; first-run help and the free health probe are under "More help".
+- Auto is the default model choice (`autoModel` setting, default on): the first row of the model picker, replacing the Full Auto button. It starts from the saved default model's family if connected, else the first connected service in the fallback order. Choosing a model turns Auto off; choosing Auto turns it on. API unchanged (`fullAuto: true`).
+- Nothing connected: the home screen shows one "Connect a service" step and Send explains it.
+- Fix: Local could never run as orchestrator (it read a field the doctor never sets).
+- Fix: a signed-out Codex ("Not logged in") was treated as signed in.
+- Gemini Neon replaces Gemini Argon in the model lists, `@mentions`, Full Auto and the limit fallback. Saved Argon choices switch to Neon by themselves; with an older Antigravity that only has Argon, Argon is still used.
+
 ## 0.10.2
 
 - Compact orchestrator guide: rewrote `buildGuide` into a short core of absolute rules plus conditional state-only sections (playtest only on Rojo projects with playtest enabled, research only when a research role exists, Free mode notes only in Free mode, budget only when set), cutting typical per-turn prompt size by ~49%.

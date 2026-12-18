@@ -98,3 +98,13 @@ test("aggregateUsage keeps outcomes separate by actual provider and model", () =
   assert.equal(free.jobStats.completed, 1);
   assert.equal(r.totals.jobs, 3);
 });
+
+test("profile totals include only the selected period and separate lead and workers", () => {
+  const now = new Date(2026, 5, 5, 12);
+  const started = now.toISOString();
+  const data=aggregateUsage({now,days:1,
+    chats:[{turns:[{started,leadName:"Atlas",agent:"codex",tokens:{input:7,output:3}}]}],
+    jobs:[{created:started,profileName:"Leo",profileRole:"code",agent:"cursor",tokens:{input:6}},
+      {created:"2025-01-01",profileName:"Leo",profileRole:"code",tokens:{input:150}}]});
+  assert.deepEqual(data.byProfile.map(p=>[p.name,p.total]),[["Atlas",10],["Leo",6]]);
+});

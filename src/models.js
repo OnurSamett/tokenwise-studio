@@ -15,7 +15,7 @@ export const CATALOG = [
 
   // Gemini via Google Antigravity
   e("gemini", "hydrogen", "Gemini Hydrogen", "hydrogen", "balanced", "fast everyday work (default)", "Antigravity's fast default model.", T),
-  e("gemini", "argon", "Gemini Argon", "argon", "frontier", "hard problems, second opinions", "Antigravity's frontier model.", T),
+  e("gemini", "neon", "Gemini Neon", "neon", "frontier", "hard problems, second opinions", "Antigravity's frontier model.", T),
   e("gemini", "flash", "Gemini Flash", "flash", "fast", "quick, simple tasks", "Older fast Gemini model.", T),
 
   // NVIDIA build.nvidia.com free endpoints; `match` is tested against the model id

@@ -74,3 +74,18 @@ test("buildGuide stacks delegation-first with turn budget and pacing hints", () 
   assert.match(guide, /TURN TOKEN BUDGET/);
   assert.match(guide, /QUOTA PACING/);
 });
+test("routine decisions persist independently of permission and routing", (t) => {
+  const before = process.env.HOME, home = tmp();
+  process.env.HOME = home;
+  t.after(() => { process.env.HOME = before; fs.rmSync(home, {recursive:true, force:true}); });
+  assert.equal(loadSettings().autoContinue, true);
+  saveSettings({autoContinue:false, orchFallback:"ask"});
+  assert.equal(loadSettings().autoContinue, false);
+  assert.throws(() => saveSettings({autoContinue:"yes"}));
+  const updated = saveSettings({autoContinue:true});
+  assert.equal(updated.permissionMode, "ask");
+  assert.equal(updated.orchFallback, "ask");
+  assert.match(buildGuide("ask"), /ROUTINE DECISIONS/);
+  assert.match(buildGuide("plan-only"), /PLAN-ONLY MODE IS ACTIVE/);
+  assert.doesNotMatch(buildGuide("ask", {autoContinue:false}), /ROUTINE DECISIONS/);
+});

@@ -13,6 +13,7 @@ import { BUNDLE_ID, appJsonPath, clearAppCache, defaultAppPath, findAppBundle, i
 import { notify, flushNotifications, resetNotifyState, jobNotice, turnNotice, handoffNotice, prNotice, nativeBlocked } from "../src/notify.js";
 import { Jobs } from "../src/jobs.js";
 import { Chats } from "../src/orchestrator.js";
+import { clearDoctorCache } from "../src/doctor.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,10 +50,15 @@ function fakeSpawn() {
 test("canary: no code path launches the native app from a test / temp home", darwinOnly, async () => {
   const { home, log } = makeSandbox();
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "tw-canary-repo-"));
-  const prev = { HOME: process.env.HOME, TEST: process.env.TOKENWISE_TEST, NOTIFY: process.env.TOKENWISE_NOTIFY };
+  const prev = { HOME: process.env.HOME, TEST: process.env.TOKENWISE_TEST, NOTIFY: process.env.TOKENWISE_NOTIFY, PATH: process.env.PATH };
   process.env.HOME = home;
   process.env.TOKENWISE_TEST = "1";
   delete process.env.TOKENWISE_NOTIFY; // default settings, no env opt-out
+  // The handoff goes to Codex, so Codex must really read as signed in. A temp HOME has no login, and a signed-out
+  // Codex ("Not logged in") no longer counts as connected, so a stand-in CLI answers the status check.
+  const fakeBin = fs.mkdtempSync(path.join(os.tmpdir(), "tw-canary-bin-"));
+  fs.writeFileSync(path.join(fakeBin, "codex"), '#!/bin/sh\nif [ "$1" = debug ]; then echo \'{"models":[{"slug":"gpt-5-sol","visibility":"list","priority":1}]}\'; else echo "Logged in using ChatGPT"; fi\n', { mode: 0o755 });
+  process.env.PATH = fakeBin + path.delimiter + process.env.PATH; clearDoctorCache();
   clearAppCache(); resetNotifyState();
   try {
     const g = (...a) => execFileSync("git", ["-C", repo, ...a], { stdio: "ignore" });
@@ -84,9 +90,9 @@ test("canary: no code path launches the native app from a test / temp home", dar
     assert.deepEqual(launches(log), [], "the native app must never be launched under test");
     assert.equal(fs.existsSync(path.join(home, ".tokenwise-studio", "notify-ledger.json")), false, "nothing is recorded in the ledger under test");
   } finally {
-    for (const [k, v] of [["HOME", prev.HOME], ["TOKENWISE_TEST", prev.TEST], ["TOKENWISE_NOTIFY", prev.NOTIFY]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
-    clearAppCache(); resetNotifyState();
-    fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true });
+    for (const [k, v] of [["HOME", prev.HOME], ["TOKENWISE_TEST", prev.TEST], ["TOKENWISE_NOTIFY", prev.NOTIFY], ["PATH", prev.PATH]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    clearAppCache(); resetNotifyState(); clearDoctorCache();
+    fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(repo, { recursive: true, force: true }); fs.rmSync(fakeBin, { recursive: true, force: true });
   }
 });
 

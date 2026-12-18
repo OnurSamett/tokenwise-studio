@@ -1,6 +1,6 @@
 {
   "name": "tokenwise-studio",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Let one agent orchestrate others: Claude Opus delegates to Codex Sol, Claude Haiku/Sonnet or Gemini workers in isolated git worktrees, with a live web UI.",
   "keywords": [
     "mcp",
@@ -24,6 +24,8 @@
     "ui/",
     "launcher/",
     "assets/logo.png",
+    "assets/logo.svg",
+    "assets/logo-mark.svg",
     "assets/favicon-64.png",
     "assets/providers/",
     "README.md",

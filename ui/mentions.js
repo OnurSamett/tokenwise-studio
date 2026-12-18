@@ -15,11 +15,12 @@ export const MENTIONS = Object.freeze([
   { name: "sonnet", agent: "claude", model: "sonnet", label: "Claude Sonnet" },
   { name: "haiku", agent: "claude", model: "haiku", label: "Claude Haiku" },
   { name: "hydrogen", agent: "gemini", model: "hydrogen", label: "Gemini Hydrogen" },
-  { name: "argon", agent: "gemini", model: "argon", label: "Gemini Argon" },
+  { name: "neon", agent: "gemini", model: "neon", label: "Gemini Neon" },
 ]);
 
 export const MAX_MENTIONS = 4;
 const BY_NAME = new Map(MENTIONS.map((m) => [m.name, m]));
+BY_NAME.set("argon", BY_NAME.get("neon")); // old name: still understood, not offered in the menu
 export const mentionInfo = (name) => BY_NAME.get(String(name || "").toLowerCase().replace(/^@/, "")) || null;
 
 /** Find @name tokens in text. A token must start the text or follow whitespace/punctuation (so emails and @scope/pkg are not mentions). */
@@ -27,7 +28,7 @@ export function parseMentions(text) {
   const names = [], unknown = [];
   const re = /(^|[^\w@./-])@([a-z][a-z0-9-]{0,30})(?![\w@/-])/gi;
   for (const m of String(text ?? "").matchAll(re)) {
-    const n = m[2].toLowerCase();
+    const raw = m[2].toLowerCase(), n = BY_NAME.get(raw)?.name || raw;
     const list = BY_NAME.has(n) ? names : unknown;
     if (!list.includes(n)) list.push(n);
   }
@@ -43,7 +44,8 @@ export function normalizeMentions(input) {
     if (typeof raw !== "string") throw new Error("mentions must be strings");
     const n = raw.trim().toLowerCase().replace(/^@/, "");
     if (!BY_NAME.has(n)) throw new Error(`unknown mention @${n.slice(0, 30)}`);
-    if (!out.includes(n)) out.push(n);
+    const name = BY_NAME.get(n).name;
+    if (!out.includes(name)) out.push(name);
   }
   if (out.length > MAX_MENTIONS) throw new Error(`at most ${MAX_MENTIONS} mentions per message`);
   return out;

@@ -1,6 +1,7 @@
 import { cursorAgentBin } from "./cursor.js";
 // Worker adapters: turn {agent, model, effort, write} into a headless CLI command.
 import { imageNote } from "./uploads.js";
+import { claudeMemoryGuide } from "./instructions.js";
 import { execFileSync } from "./process.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -58,6 +59,20 @@ const FREEAGENT = path.join(path.dirname(fileURLToPath(import.meta.url)), "freea
 const EFFORTS = ["low", "medium", "high", "xhigh"];
 
 let codexCatalog = null;
+// The regular CLI model resolver is authoritative. Never spawn the CLI from the state poll.
+let astraCache;
+export function hasAstra() {
+  if (codexCatalog?.length) return codexCatalog.some(m=>String(m.slug).endsWith("-astra"));
+  const file=path.join(process.env.CODEX_HOME || path.join(os.homedir(),".codex"),"models_cache.json");
+  try {
+    const stat=fs.lstatSync(file);
+    if(!stat.isFile() || stat.size>4_000_000)return false;
+    if(astraCache?.file===file && astraCache.mtime===stat.mtimeMs)return astraCache.visible;
+    const visible=JSON.parse(fs.readFileSync(file,"utf8")).models.some(m=>m.visibility==="list" && String(m.slug).endsWith("-astra"));
+    astraCache={file,mtime:stat.mtimeMs,visible};
+    return visible;
+  } catch { return false; }
+}
 function codexSlug(model) {
   const fam = model || process.env.TOKENWISE_CODEX_MODEL || "sol";
   if (!["luna", "terra", "sol", "astra"].includes(fam)) return fam; // full slug given
@@ -169,6 +184,10 @@ const WORKER_ENV = {
   cursor: /^CURSOR_/,
   free: /^(NVIDIA_API_KEY|OPENROUTER_API_KEY|GROQ_API_KEY|MISTRAL_API_KEY|TOKENWISE_FREE_KEY|OLLAMA_API_KEY|OLLAMA_HOST)$/,
 };
+// Variables that tell an MCP server which repo and chat it acts for and what it may apply. A worker is not a lead: it
+// never gets them (a worker that could call back into the lead's tools could apply or discard work), and it is always
+// plan-only for any Studio tool it might reach.
+const LEAD_ONLY_ENV = new Set(["TOKENWISE_REPO", "TOKENWISE_PARENT", "TOKENWISE_APPLY_SINCE", "TOKENWISE_PERMISSION"]);
 /** The environment a worker process gets: an allow-list per worker type, everything else dropped. */
 export function workerEnv(agent, via = null, env = process.env) {
   const own = WORKER_ENV[via === "antigravity" ? "antigravity" : agent] || null;
@@ -176,9 +195,11 @@ export function workerEnv(agent, via = null, env = process.env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {
     const K = k.toUpperCase();
+    if (LEAD_ONLY_ENV.has(K)) continue;
     if (BASE_ENV.has(K) || BASE_ENV_RE.test(K) || (own && own.test(K)) || (K.startsWith("TOKENWISE_") && !SECRETISH_RE.test(K))
       || (bedrock && K.startsWith("AWS_")) || (vertex && /^(GOOGLE_|CLOUD_ML_REGION$)/.test(K))) out[k] = v;
   }
+  out.TOKENWISE_PERMISSION = "plan-only";
   return out;
 }
 
@@ -297,6 +318,7 @@ export function command({ agent, model, effort, via, hint: specHint, provider: s
           "--max-turns", maxTurns,
           "--mcp-config", playtest.mcpConfigFile,
           "--strict-mcp-config",
+          "--setting-sources", "user",
           "--permission-mode", "default",
           "--disallowedTools", "Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Task", "Agent",
           "--allowedTools", ...allowed,
@@ -312,7 +334,9 @@ export function command({ agent, model, effort, via, hint: specHint, provider: s
     ];
     return {
       cmd: "claude",
-      args: ["-p", [task, imageNote(images)].filter(Boolean).join("\n\n"), "--model", model, "--effort", effort,
+      // Only the user's own Claude settings load: a repo's .claude/settings.json hooks would run code. CLAUDE.md is passed as text.
+      args: ["-p", [task, claudeMemoryGuide(cwd), imageNote(images)].filter(Boolean).join("\n\n"), "--model", model, "--effort", effort,
+        "--setting-sources", "user",
         ...images.flatMap((p) => ["--add-dir", path.dirname(p)]),
         ...(allowed.length ? ["--allowedTools", ...allowed] : []),
         "--output-format", "stream-json", "--verbose",

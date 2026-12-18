@@ -1,0 +1,214 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Mira — Review">
+  <defs>
+    <clipPath id="bclip">
+      <path d="M41.39 34.49 A22.5 22.5 0 0 1 76.96 34.95 A4 4 0 0 0 80.38 36.53 A20 20 0 0 1 99.45 65.33 A4 4 0 0 0 99.37 68.7 A19.5 19.5 0 0 1 77.64 95.61 A4 4 0 0 0 74.23 96.51 A22.5 22.5 0 0 1 44.86 96.58 A4 4 0 0 0 41.55 95.68 A20 20 0 0 1 20.03 67.21 A4 4 0 0 0 20.12 63.88 A20 20 0 0 1 38.3 36 A4 4 0 0 0 41.39 34.49 Z"/>
+    </clipPath>
+    <radialGradient id="body" gradientUnits="userSpaceOnUse" cx="38" cy="100" fx="34" fy="103" r="78">
+      <stop offset="0" stop-color="#ffe5c2"/>
+      <stop offset=".2" stop-color="#f7b27e"/>
+      <stop offset=".34" stop-color="#d57644"/>
+      <stop offset=".66" stop-color="#ca6941"/>
+      <stop offset="1" stop-color="#bd5d3e"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#fff6e8" stop-opacity=".54"/>
+      <stop offset=".55" stop-color="#ffe8cc" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#ffe5c2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frame" gradientUnits="userSpaceOnUse" x1="33" y1="48" x2="87" y2="73">
+      <stop offset="0" stop-color="#c47454"/>
+      <stop offset=".55" stop-color="#a8563c"/>
+      <stop offset="1" stop-color="#944732"/>
+    </linearGradient>
+    <radialGradient id="sh">
+      <stop offset="0" stop-color="#522116" stop-opacity=".14"/>
+      <stop offset=".65" stop-color="#522116" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#522116" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <style>
+    svg { --c: 8.4s; --d: -4.1s; }
+    .shadow { transform-box: view-box; transform-origin: 60px 108px; }
+    .mascot { transform-box: view-box; transform-origin: 60px 99px; transform: rotate(-1.8deg) scale(.99,1.01); }
+    .motion { transform-box: view-box; transform-origin: 60px 99px; animation: idle var(--c) var(--d) cubic-bezier(.45,.05,.55,.95) infinite; }
+    .lobe-a { transform-box: view-box; transform-origin: 81.5px 76.5px; animation: wa 7.3s -1.4s ease-in-out infinite; }
+    .lobe-b { transform-box: view-box; transform-origin: 38px 76px; animation: wb 6.6s -3.9s ease-in-out infinite; }
+    .gesture { transform-box: view-box; transform-origin: 60px 60.5px; animation: adjust var(--c) var(--d) ease-in-out infinite; }
+    .face { transform-box: view-box; transform-origin: 60px 60.5px; transform: translate(.8px,-1px); }
+    .gaze { transform-box: view-box; transform-origin: 60px 60.5px; animation: drift var(--c) var(--d) ease-in-out infinite; }
+    .eye-l, .eye-r, .blink { transform-box: fill-box; transform-origin: center; }
+    .eye-r { transform: scale(.96,.99); }
+    .blink { animation: blink var(--c) var(--d) linear infinite; }
+    .eyes-happy, .eyes-sleep { opacity: 0; }
+
+    @keyframes idle {
+      0%,100% { transform: scale(1,1); }
+      26% { transform: translateY(-.7px) scale(.988,1.012); }
+      54% { transform: translateY(.5px) rotate(1deg) scale(1.012,.988); }
+      80% { transform: translateY(-.5px) rotate(-.7deg) scale(.992,1.008); }
+    }
+    @keyframes wa {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(1px,.6px); }
+    }
+    @keyframes wb {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(-1px,.5px); }
+    }
+    @keyframes adjust {
+      0%,40%,68%,100% { transform: translateY(0) rotate(0deg); }
+      47% { transform: translateY(.9px) rotate(.6deg); }
+      54% { transform: translateY(-1.2px) rotate(-.7deg); }
+      61% { transform: translateY(.3px) rotate(.2deg); }
+    }
+    @keyframes drift {
+      0%,18%,54%,100% { transform: translate(0,0); }
+      28%,40% { transform: translate(-1.2px,-.5px); }
+      66%,78% { transform: translate(1.2px,.4px); }
+    }
+    @keyframes blink {
+      0%,22%,24.1%,71%,73.1%,100% { transform: scaleY(1); }
+      23%,72% { transform: scaleY(.07); }
+    }
+
+    /* Moods via URL fragment */
+    #listening:target ~ .mascot { transform: translateY(-1.8px) rotate(-1.4deg) scale(.96,1.045); }
+    #listening:target ~ .mascot .motion { animation: listen 3.5s ease-in-out infinite; }
+    #listening:target ~ .mascot .face { transform: translate(.4px,-3.4px); }
+    #listening:target ~ .mascot .gaze, #listening:target ~ .mascot .gesture { animation: none; }
+    #listening:target ~ .mascot .eye-l { transform: scale(1.08,1.1); }
+    #listening:target ~ .mascot .eye-r { transform: scale(1.06,1.1); }
+
+    #thinking:target ~ .mascot { transform: rotate(4.5deg) scale(1.006,.994); }
+    #thinking:target ~ .mascot .motion { animation: think 4s ease-in-out infinite; }
+    #thinking:target ~ .mascot .face { transform: translate(-3.4px,-3.8px); }
+    #thinking:target ~ .mascot .gaze { animation: ponder 4s ease-in-out infinite; }
+    #thinking:target ~ .mascot .gesture { animation: none; }
+    #thinking:target ~ .mascot .eye-l { transform: rotate(-3deg) scale(.98,1.02); }
+    #thinking:target ~ .mascot .eye-r { transform: translateY(-.5px) rotate(3deg) scale(1.04,.6); }
+
+    #talking:target ~ .mascot { transform: rotate(-1deg) scale(1.024,.976); }
+    #talking:target ~ .mascot .motion { animation: talk .8s ease-in-out infinite; }
+    #talking:target ~ .mascot .face { transform: translate(.6px,-2px); }
+    #talking:target ~ .mascot .gaze, #talking:target ~ .mascot .gesture { animation: none; }
+    #talking:target ~ .mascot .eye-l { transform: scale(1.05,.9); }
+    #talking:target ~ .mascot .eye-r { transform: scale(1.03,.9); }
+    #talking:target ~ .mascot .blink { animation: talk-eye .8s ease-in-out infinite; }
+
+    #happy:target ~ .shadow { animation: hop-sh 1.52s cubic-bezier(.42,0,.58,1) infinite; }
+    #happy:target ~ .mascot { transform: rotate(0deg) scale(1.036,.966); }
+    #happy:target ~ .mascot .motion { animation: hop 1.52s cubic-bezier(.42,0,.58,1) infinite; }
+    #happy:target ~ .mascot .face { transform: translate(0px,-2.8px); }
+    #happy:target ~ .mascot .gaze, #happy:target ~ .mascot .blink, #happy:target ~ .mascot .gesture { animation: none; }
+    #happy:target ~ .mascot .eyes-open { opacity: 0; }
+    #happy:target ~ .mascot .eyes-happy { opacity: 1; }
+
+    #failed:target ~ .shadow { transform: scale(1.05,1); }
+    #failed:target ~ .mascot { transform: translateY(4.5px) rotate(0deg) scale(1.045,.942); }
+    #failed:target ~ .mascot .motion { animation: sigh 4.7s ease-in-out infinite; }
+    #failed:target ~ .mascot .face { transform: translate(.4px,4.8px); }
+    #failed:target ~ .mascot .gaze, #failed:target ~ .mascot .blink, #failed:target ~ .mascot .gesture, #failed:target ~ .mascot .lobe-a, #failed:target ~ .mascot .lobe-b { animation: none; }
+    #failed:target ~ .mascot .eye-l { transform: rotate(18deg) scale(.84,.78); }
+    #failed:target ~ .mascot .eye-r { transform: rotate(-18deg) scale(.84,.78); }
+
+    #sleeping:target ~ .shadow { transform: scale(1.07,1); }
+    #sleeping:target ~ .mascot { transform: translateY(4.5px) rotate(-1.5deg) scale(1.06,.91); }
+    #sleeping:target ~ .mascot .motion { animation: nap 5.6s ease-in-out infinite; }
+    #sleeping:target ~ .mascot .face { transform: translate(.6px,4.2px); }
+    #sleeping:target ~ .mascot .gaze, #sleeping:target ~ .mascot .blink, #sleeping:target ~ .mascot .gesture, #sleeping:target ~ .mascot .lobe-a, #sleeping:target ~ .mascot .lobe-b { animation: none; }
+    #sleeping:target ~ .mascot .eyes-open { opacity: 0; }
+    #sleeping:target ~ .mascot .eyes-sleep { opacity: 1; }
+
+    @keyframes listen {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      50% { transform: translateY(-1.4px) rotate(.8deg) scale(.984,1.018); }
+    }
+    @keyframes think {
+      0%,100% { transform: rotate(0deg) scale(1,1); }
+      50% { transform: rotate(1.6deg) translateY(-.7px) scale(.99,1.01); }
+    }
+    @keyframes ponder {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(-.9px,-.6px); }
+    }
+    @keyframes talk {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      22% { transform: translateY(1.1px) scale(1.034,.968); }
+      46% { transform: translateY(-1.1px) scale(.976,1.024); }
+      70% { transform: translateY(.7px) scale(1.022,.978); }
+    }
+    @keyframes talk-eye {
+      0%,100% { transform: scale(1,1); }
+      22% { transform: scale(1.04,.88); }
+      46% { transform: scale(.97,1.05); }
+      70% { transform: scale(1.02,.92); }
+    }
+    @keyframes hop {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      16% { transform: translateY(1.5px) scale(1.05,.952); }
+      44% { transform: translateY(-5.4px) scale(.962,1.04); }
+      70% { transform: translateY(1.1px) scale(1.035,.966); }
+      85% { transform: translateY(-.4px) scale(.992,1.008); }
+    }
+    @keyframes hop-sh {
+      0%,100% { opacity: 1; transform: scale(1,1); }
+      44% { opacity: .55; transform: scale(.82,.85); }
+      70% { opacity: 1; transform: scale(1.04,1); }
+    }
+    @keyframes sigh {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      52% { transform: translateY(1.3px) scale(1.02,.98); }
+    }
+    @keyframes nap {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      50% { transform: translateY(-1.2px) scale(.98,1.022); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; }
+    }
+  </style>
+  <g id="thinking"/><g id="talking"/><g id="listening"/><g id="sleeping"/><g id="failed"/><g id="happy"/>
+  <ellipse class="shadow" cx="60" cy="108" rx="34" ry="4.4" fill="url(#sh)"/>
+  <g class="mascot">
+    <g class="motion">
+      <g class="body">
+        <circle class="lobe-a" cx="81.5" cy="76.5" r="19.1" fill="url(#body)"/>
+        <circle class="lobe-b" cx="38" cy="76" r="19.6" fill="url(#body)"/>
+        <path d="M41.39 34.49 A22.5 22.5 0 0 1 76.96 34.95 A4 4 0 0 0 80.38 36.53 A20 20 0 0 1 99.45 65.33 A4 4 0 0 0 99.37 68.7 A19.5 19.5 0 0 1 77.64 95.61 A4 4 0 0 0 74.23 96.51 A22.5 22.5 0 0 1 44.86 96.58 A4 4 0 0 0 41.55 95.68 A20 20 0 0 1 20.03 67.21 A4 4 0 0 0 20.12 63.88 A20 20 0 0 1 38.3 36 A4 4 0 0 0 41.39 34.49 Z" fill="url(#body)"/>
+        <g clip-path="url(#bclip)">
+          <ellipse cx="45" cy="88" rx="20" ry="11" fill="url(#glow)"/>
+        </g>
+      </g>
+      <g class="face">
+        <g class="gaze">
+          <g class="eyes-open">
+            <g class="eye-l">
+              <g class="blink">
+                <rect x="41" y="51.4" width="8.8" height="18.2" rx="4.4" fill="#fff"/>
+              </g>
+            </g>
+            <g class="eye-r">
+              <g class="blink">
+                <rect x="70.2" y="51.4" width="8.8" height="18.2" rx="4.4" fill="#fff"/>
+              </g>
+            </g>
+          </g>
+          <g class="eyes-happy" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round">
+            <path d="M39.2 63 Q45.4 54.4 51.6 63"/>
+            <path d="M68.4 63 Q74.6 54.4 80.8 63"/>
+          </g>
+          <g class="eyes-sleep" fill="none" stroke="#fff" stroke-width="2.7" stroke-linecap="round">
+            <path d="M39.6 60 Q45.4 64.5 51.2 60"/>
+            <path d="M68.8 60 Q74.6 64.5 80.4 60"/>
+          </g>
+        </g>
+        <g class="gesture" fill="none" stroke="url(#frame)" stroke-width="2.15" stroke-linecap="round">
+          <circle cx="45.4" cy="60.5" r="12"/>
+          <circle cx="74.6" cy="60.5" r="12"/>
+          <path d="M57.4 59.6 Q60 57.6 62.6 59.6"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

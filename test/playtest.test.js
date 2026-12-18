@@ -972,9 +972,10 @@ console.log(JSON.stringify({ type: "result", result: "Playtest done.\\n\\n\`\`\`
     assert.equal(htmlRes.status, 200);
     assert.doesNotMatch(htmlRes.text, /id="studiobtn"/);
     assert.match(htmlRes.text, /composer\.playtestRoblox/);
-    assert.match(htmlRes.text, /settings\.robloxTitle/);
-    assert.match(htmlRes.text, /settings\.robloxEnabled/);
-    assert.match(htmlRes.text, /settings\.robloxCodexNote/);
+    // The Roblox options live in the Settings module, not in the page itself.
+    const settingsRes = await callHandler({ url: "/settings.js" });
+    assert.equal(settingsRes.status, 200);
+    for (const key of [/settings\.robloxTitle/, /settings\.robloxEnabled/, /settings\.robloxCodexNote/]) assert.match(settingsRes.text, key);
   } finally {
     saveSettings({ playtestEnabled: false, playtestModel: "sonnet", playtestAllowInput: false });
     process.env.PATH = prevPath;

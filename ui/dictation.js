@@ -359,6 +359,13 @@ export function createDictationController({
   return {
     mode,
     isActive,
+    cancel() {
+      if (isActive()) stop();
+      // Discard late recognizer results after a send or chat switch.
+      pendingFinal = false;
+      activeRec = null;
+      span = null;
+    },
     start,
     stop,
     toggle,

@@ -21,11 +21,13 @@ const installed = (bin) => {
   return !!r && r.code === 0;
 };
 
+// "Not logged in" contains "logged in": a signed-out Codex must not read as connected.
+export const codexSignedIn = (r) => !!r && r.code === 0 && /logged in/i.test(r.out || "") && !/not\s+logged\s+in/i.test(r.out || "");
 const AGENTS = ["git", "claude", "codex", "gemini", "cursor", "local", "free"];
 function checkAgent(agent) {
   if (agent === "git") return { installed: installed("git") };
   if (agent === "claude") { const ok = installed("claude"); return { installed: ok, signedIn: ok && /"loggedIn"\s*:\s*true/.test(run("claude", ["auth", "status"])?.out || "") }; }
-  if (agent === "codex") { const ok = installed("codex"); return { installed: ok, signedIn: ok && /logged in/i.test(run("codex", ["login", "status"])?.out || "") }; }
+  if (agent === "codex") { const ok = installed("codex"); return { installed: ok, signedIn: ok && codexSignedIn(run("codex", ["login", "status"])) }; }
   if (agent === "gemini") { const agy = !!findAgy(); return agy ? { installed: true, signedIn: !!agyModels(), via: "antigravity" } : { installed: installed("gemini"), signedIn: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_USE_VERTEXAI), needs: "api-key" }; }
   if (agent === "cursor") { const bin = cursorAgentBin(), ok = bin !== "cursor-agent" || installed(bin), status = ok ? run(bin, ["status"], 20000) : null, text = status?.out || ""; return { installed: ok, signedIn: !!status && status.code === 0 && !/not (?:logged in|authenticated)|unauthenticated/i.test(text) && /logged in|authenticated/i.test(text) }; }
   if (agent === "local") return localCheck();
@@ -54,18 +56,21 @@ function freeCheck() {
 
 const cache = new Map();
 const refreshing = new Map();
+const queuedFresh = new Map();
 let cacheGeneration = 0;
 export function clearDoctorCache() { cache.clear(); cacheGeneration++; }
-function cached(agent) {
+function cached(agent, fresh = false) {
   if (agent === "free") return freeCheck();
   const hit = cache.get(agent);
-  if (hit && Date.now() - hit.at <= 60000) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at <= 60000) return hit.value;
   const value = checkAgent(agent);
   cache.set(agent, { at: Date.now(), value });
   return value;
 }
-export function doctor(agent = null) {
-  if (agent) return { [agent]: cached(agent) };
+export const DOCTOR_AGENTS = AGENTS;
+// `fresh` skips the 60 s cache for the one named agent (used right after a sign-in).
+export function doctor(agent = null, { fresh = false } = {}) {
+  if (agent) return { [agent]: cached(agent, fresh) };
   return Object.fromEntries(AGENTS.map((name) => [name, cached(name)]));
 }
 // UI status is advisory: never block a message on unrelated provider discovery.
@@ -79,11 +84,18 @@ export function doctorSnapshot() {
   }
   return result;
 }
-function refreshAgent(agent) {
+function refreshAgent(agent, fresh = false) {
   const hit = cache.get(agent);
   if (agent === "free") return Promise.resolve(freeCheck());
-  if (hit && Date.now() - hit.at <= 60000) return Promise.resolve(hit.value);
-  if (refreshing.has(agent)) return refreshing.get(agent);
+  if (!fresh && hit && Date.now() - hit.at <= 60000) return Promise.resolve(hit.value);
+  // A fresh check never overlaps a running one: it waits for it, then runs once (all waiters share that run).
+  if (refreshing.has(agent)) {
+    if (!fresh) return refreshing.get(agent);
+    if (queuedFresh.has(agent)) return queuedFresh.get(agent);
+    const q = refreshing.get(agent).catch(() => {}).then(() => { queuedFresh.delete(agent); return refreshAgent(agent, true); });
+    queuedFresh.set(agent, q);
+    return q;
+  }
   const generation = cacheGeneration;
   const promise = new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./doctor-worker.js", import.meta.url), {
@@ -99,8 +111,8 @@ function refreshAgent(agent) {
   return promise;
 }
 // Checks run concurrently in isolated workers; requesting one provider never waits on another.
-export async function doctorAsync(agent = null) {
-  if (agent) return { [agent]: await refreshAgent(agent) };
+export async function doctorAsync(agent = null, { fresh = false } = {}) {
+  if (agent) return { [agent]: await refreshAgent(agent, fresh) };
   const entries = await Promise.all(AGENTS.map(async (name) => [name, await refreshAgent(name)]));
   return Object.fromEntries(entries);
 }

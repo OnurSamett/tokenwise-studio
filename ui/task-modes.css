@@ -1,0 +1,42 @@
+/* Task modes live in the composer row (see .crow in index.html); the permission choices are a .cpop (.permpop). */
+.permpop {width:320px;max-width:calc(100vw - 32px)}
+.permpop button {display:grid;width:100%;gap:2px;text-align:left;padding:8px;border:0;border-radius:var(--r-1);background:none;color:var(--text);font:inherit;font-size:var(--fs-ui)}
+.permpop button:hover:not(:disabled),.permpop [aria-checked=true] {background:var(--s2)}
+.permpop [aria-checked=true] strong::after {content:"";display:inline-block;width:8px;height:4px;margin-left:8px;border:solid var(--accent);border-width:0 0 1.5px 1.5px;transform:rotate(-45deg) translateY(-2px)}
+.permpop button:disabled {opacity:.55}
+.permpop strong {font-weight:500}
+.permpop small {color:var(--muted);font-size:var(--fs-sm);line-height:1.4}
+
+#team-fold {flex:none;min-height:0;margin:10px 0 3px;border-bottom:1px solid var(--line);padding-bottom:9px}
+#team-fold summary {display:flex;gap:7px;align-items:center;list-style:none;padding:6px 9px;color:var(--muted);font-size:var(--fs-sm);font-weight:550;cursor:pointer;border-radius:8px}
+#team-fold summary::-webkit-details-marker {display:none}
+#team-fold summary:hover {background:var(--s2);color:var(--text)}
+#team-count {font-weight:400;color:var(--dim)}
+#team-fold summary::after {content:"";width:5px;height:5px;margin-left:auto;border:solid currentColor;border-width:0 1.4px 1.4px 0;rotate:-45deg}
+#team-fold[open] summary::after {rotate:45deg}
+#team-fold #crew {max-height:32vh;overflow:auto;scrollbar-width:thin}
+#team-fold .crew-row {padding-left:7px;gap:8px}
+#team-fold .crew-row small {color:var(--dim)}
+body .side-search:not(:focus-within) {background:transparent;border-color:transparent}
+body .side-search:hover {background:var(--s2)}
+body .main:has(.welcome) .composer {border-radius:23px;padding:17px 16px 12px;box-shadow:0 6px 28px #00000009}
+body .main:has(.welcome) .composer:focus-within {border-color:color-mix(in srgb,var(--accent) 40%,var(--line2));outline:none}
+body .main:has(.welcome) .composer textarea {min-height:48px;font-size:16px}
+body .crow #task-permission {border-radius:99px;background:var(--s2);padding:0 11px;font-weight:500}
+body .crow #task-permission:is([data-permission="full-auto"],[data-permission="plan-only"]) {color:var(--accent);background:var(--accent-soft)}
+body .permpop {padding:6px;border-radius:17px;background:var(--s1)}
+.permpop button {padding:11px 12px;gap:4px;border-radius:11px}
+.permpop button[aria-checked=true] {background:var(--accent-soft)}
+.permpop button[aria-checked=true] strong {color:var(--accent)}
+.permpop strong {display:flex;align-items:center;font-weight:600}
+.permpop button[aria-checked=true] strong::after {margin-left:auto;margin-right:3px}
+@container (max-width:440px) {
+ .crow .modelbtn .routed,.crow #route-reason:not([data-kind^=budget]) {display:none}
+ body .crow #task-permission {padding:0 7px;font-size:12px}
+}
+.main > .top #open-hub {width:auto;gap:6px;padding:0 9px}
+@media(max-width:600px) {#open-hub .activity-label {display:none}}
+@media(max-width:760px) and (min-height:690px) {
+  body .main:has(.welcome) .scroll {justify-content:center}
+  body .main:has(.welcome) .col {margin-block:auto;padding-top:40px}
+}

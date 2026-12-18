@@ -1,0 +1,79 @@
+/* The workspace uses a quiet canvas and a raised editor, with the team colours reserved for activity. */
+:root[data-theme=dark] {--bg:#15161a;--side:#101115;--s1:#202127;--s2:#292b33;--s3:#343640;--line:#292b32;--line2:#3b3e48;--dim:#9497a6;--accent:#bbb2ff;--accent-fill:#7160da;--accent-soft:#a696ff20}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]) {--bg:#15161a;--side:#101115;--s1:#202127;--s2:#292b33;--s3:#343640;--line:#292b32;--line2:#3b3e48;--dim:#9497a6;--accent:#bbb2ff;--accent-fill:#7160da;--accent-soft:#a696ff20}
+}
+:root[data-theme=light] {--bg:#fdfdfc;--side:#f5f5f7;--accent:#574bb7;--accent-fill:#6355c8}
+body .side {padding:17px 13px 12px;gap:4px}
+.side .brand {font-size:15px;letter-spacing:-.025em;padding:2px 7px 15px}
+.side .brand span {font-weight:450;color:var(--muted)}
+.side .newtask {height:37px;border-radius:11px;padding-inline:11px;background:var(--s1);border-color:var(--line);gap:10px}
+.side .newtask:hover {background:var(--s2);border-color:var(--line2)}
+body #team-fold {margin-block:6px;border-color:var(--line);padding-bottom:12px}
+#team-fold summary {font-size:12px;color:var(--dim);margin-bottom:3px}
+#team-fold #crew .crew-row {height:36px;padding-inline:7px 10px}
+#team-fold #crew .crew-bot {width:27px;height:27px}
+#crew .crew-name {font-weight:500}
+#team-fold .crew-row small {font-size:11.5px}
+body .main>.top {height:58px;border-bottom-color:transparent;background:transparent;padding:0 22px;gap:10px}
+body .main:not(:has(.welcome))>.top {border-bottom-color:var(--line)}
+body .main>.top .projbtn {font-weight:550;font-size:14px}
+#branch-info {display:inline-flex;align-items:center;gap:6px;background:transparent;padding:5px 9px;color:var(--dim);border:0;font:inherit;font-size:12px;border-radius:8px;max-width:29%}
+#branch-info[hidden]{display:none}
+#branch-info span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#branch-info:hover {color:var(--text);background:var(--s2)}
+#branch-info.dirty::after {content:"";width:5px;height:5px;flex:none;border-radius:50%;background:var(--warn)}
+body .main:has(.welcome) .welcome-team {position:relative;isolation:isolate;gap:6px}
+.welcome-team::before {content:"";position:absolute;inset:-72px -115px -64px;z-index:-1;pointer-events:none;background:radial-gradient(ellipse,var(--accent-soft),transparent 66%);opacity:.57}
+body .main .welcome h2 {font-size:clamp(26px,2.45vw,35px);font-weight:560;letter-spacing:-.04em;margin-top:17px}
+body .main:has(.welcome) .col {padding-bottom:30px}
+body .main .dock-in {max-width:752px}
+body .main .composer,body .main:has(.welcome) .composer {background:var(--s1);border-radius:24px;padding:17px 16px 13px;border-color:var(--line2);box-shadow:0 10px 40px #0000000a,0 2px 5px #00000006}
+body .main:has(.welcome) .composer:focus-within,body .main .composer:focus-within {border-color:color-mix(in srgb,var(--accent) 32%,var(--line2));box-shadow:0 6px 34px #00000010}
+body .main:has(.welcome) .composer textarea {min-height:57px}
+body .composer textarea {font-size:16px;line-height:1.55}
+body .composer textarea::placeholder {color:var(--dim)}
+body .crow {gap:5px}
+body .crow #mic:not([hidden]) {display:flex}
+body .crow #mic[hidden],.voice-strip[hidden],.voice-read[hidden] {display:none}
+body .crow #mic.recording {padding:0}
+body .crow #send {width:34px;height:34px;flex:none}
+body .crow #send:not(:disabled) {background:var(--accent-fill);color:white}
+body .crow #plusbtn {border-radius:50%;background:var(--s2);color:var(--text)}
+body .crow #plusbtn svg,body .crow #mic svg {width:18px;height:18px}
+body .crow #task-permission {font-size:12px}
+.homebar button {max-width:100%;min-width:0}
+body .homebar button small {white-space:nowrap;flex:none}
+.continue-task {font:inherit;font-size:13px;font-weight:550;color:var(--accent);background:var(--accent-soft);border:0;border-radius:12px;padding:9px 14px;margin-block:8px}
+.continue-task::before {content:"↗";margin-right:8px}
+.continue-task:hover {box-shadow:inset 0 0 0 1px var(--accent)}
+.voice-strip {display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:0 3px 12px;font-size:12px;color:var(--muted)}
+.voice-strip span {margin-right:auto}
+.voice-strip i {background:var(--accent);height:7px;width:7px;border-radius:50%}
+.voice-strip.live i {box-shadow:0 0 0 4px var(--accent-soft)}
+.voice-strip button {display:flex;align-items:center;gap:5px;border:0;background:transparent;font:inherit;color:inherit;padding:6px;border-radius:9px}
+.voice-strip .voice-read {background:var(--s2);padding-inline:10px}
+.voice-strip .voice-read[aria-pressed=true] {color:var(--accent);background:var(--accent-soft)}
+.voice-strip .voice-read[aria-pressed=true]::before {content:"✓"}
+.tw-history .listen-reply::before {display:none}
+.tw-history .listen-reply {display:inline-flex;align-items:center;justify-content:center}
+@container (max-width:430px) {
+ body .crow {gap:2px}
+ body .crow .modelbtn {min-width:0;flex:0 1 auto;overflow:hidden}
+ body .crow .modelbtn .mname {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ body .crow .modelbtn .eff,body .crow .modelbtn .gone {display:none}
+ body .crow #task-permission {max-width:36%;text-overflow:ellipsis;overflow:hidden;padding:0 7px}
+}
+@media(max-width:760px) {
+ body .main>.top {height:50px;padding-inline:12px;gap:4px}
+ body .main .composer,body .main:has(.welcome) .composer {padding:14px 11px 10px;border-radius:21px}
+ body .main .welcome h2 {font-size:27px}
+ .welcome-team::before {inset:-50px -52px -40px}
+}
+@media(max-height:740px){body .main:has(.welcome) .col {padding-bottom:12px}body .main .welcome h2 {margin-top:6px}}
+#fit-tip:not([hidden]) {display:flex;gap:9px;align-items:center;margin:-5px -5px 14px;padding:10px 12px;background:var(--accent-soft);border-radius:14px;font-size:var(--fs-ui);line-height:1.5}
+#fit-tip>span:nth-child(2){flex:1;min-width:100px}
+#fit-tip button {display:flex;align-items:center;justify-content:center;padding:5px;border:0;border-radius:8px;color:var(--muted);background:none;font:inherit}
+#fit-tip .fit-use {color:var(--accent);font-weight:600;padding-inline:8px}
+#fit-tip button:hover {background:var(--s1)}
+@container(max-width:510px){#fit-tip:not([hidden]) {display:grid;grid-template-columns:16px 1fr 24px;gap:3px 8px}#fit-tip .fit-use {grid-row:2;grid-column:2;justify-self:start;padding:0}}

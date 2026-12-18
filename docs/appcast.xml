@@ -6,6 +6,15 @@
     <description>Updates for the macOS DMG app.</description>
     <language>en</language>
     <item>
+      <title>0.11.0</title>
+      <pubDate>Fri, 18 Dec 2026 07:05:15 GMT</pubDate>
+      <sparkle:version>0.11.0</sparkle:version>
+      <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.3</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/OnurSamett/tokenwise-studio/blob/v0.11.0/CHANGELOG.md#0110</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/OnurSamett/tokenwise-studio/releases/download/v0.11.0/tokenwise-studio-0.11.0.dmg" sparkle:edSignature="aaruE1HnM018xXOwrbWmWwgI9kzScjKtn/m0nzzSxzwkRlz2oqsy/JVDr1KgOYxMwbed0NtCLKbeeCOFj73EDw==" length="140392049" type="application/octet-stream" />
+    </item>
+    <item>
       <title>0.10.2</title>
       <pubDate>Sun, 15 Nov 2026 23:30:35 GMT</pubDate>
       <sparkle:version>0.10.2</sparkle:version>

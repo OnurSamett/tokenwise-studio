@@ -4,9 +4,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { reviewPatch } from "./self-review.js";
 import { Jobs } from "./jobs.js";
 import { loadTeam, teamGuide, JOB_ROLES } from "./team.js";
 import { loadSettings } from "./settings.js";
@@ -18,6 +20,7 @@ import { queryProjectMap } from "./projectmap.js";
 import { resolveTurnShootoutId } from "./shootout.js";
 import { resolvePlaytestWorker } from "./playtest.js";
 import { startNotifyPump } from "./notify.js";
+import { tempRoots } from "./projectpath.js";
 
 const repo = process.env.TOKENWISE_REPO || process.cwd();
 let jobsInstance = null;
@@ -98,6 +101,8 @@ export function prepareDelegateArgs(a, opts = {}) {
 
 const briefFor = (jobs, j, { includeConflicts = false, detail = false } = {}) => ({
   id: j.id, status: j.status, agent: j.agent, model: j.model, effort: j.effort, write: j.write, role: j.role || null,
+  ...(j.profileName ? { profileName: j.profileName, profileRole: j.profileRole } : {}),
+  ...(j.handoffFrom?.length ? { handoffFrom: j.handoffFrom } : {}),
   shootout: j.shootout || null,
   title: j.title, diffStat: j.diffStat, files: Array.isArray(j.files) ? (detail ? j.files : j.files.slice(0, 30)) : j.files, movedFrom: j.movedFrom || null, movedTo: j.movedTo || null, final: j.final ? String(j.final).slice(0, detail ? 12000 : 1200) : null,
   ...(j.final && String(j.final).length > (detail ? 12000 : 1200) ? { finalTruncated: true } : {}),
@@ -123,9 +128,16 @@ const fail = (e) => ({ isError: true, content: [{ type: "text", text: String(e.m
  * Shared orchestrator tool handlers used both by the MCP stdio server and IN-PROCESS by the
  * free-model / local orchestrator runner.
  */
-export function createOrchestratorTools({ jobs: jobsOpt = null, parent: parentOpt = undefined, permissionMode: permOpt = null } = {}) {
+export function createOrchestratorTools({ jobs: jobsOpt = null, parent: parentOpt = undefined, permissionMode: permOpt = null, applySince = process.env.TOKENWISE_APPLY_SINCE } = {}) {
   const resolveJobs = () => jobsOpt || getJobs();
-  const resolvePerm = () => permOpt || (process.env.TOKENWISE_PERMISSION === "plan-only" ? "plan-only" : loadSettings().permissionMode);
+  const resolvePerm = () => {
+    const configured = loadSettings().permissionMode;
+    const mode = permOpt || process.env.TOKENWISE_PERMISSION;
+    if (configured === "plan-only" || mode === "plan-only") return "plan-only";
+    if (mode === "ask") return "ask";
+    if (applySince && mode === "auto-apply") return "auto-apply";
+    return configured === "full-auto" ? "ask" : configured;
+  };
   const resolveParent = (argChatId, jobs) => {
     const baseParent = parentOpt !== undefined ? parentOpt : process.env.TOKENWISE_PARENT;
     return resolveChatId(argChatId, baseParent, jobs.home);
@@ -165,6 +177,7 @@ export function createOrchestratorTools({ jobs: jobsOpt = null, parent: parentOp
           ...prepared,
           ...(chatId ? { parent: chatId } : {}),
           fixOf: prepared.fix_of || null,
+          handoffFrom: prepared.handoff_from,
           timeoutMin: prepared.timeout_min,
           ...(shootoutId ? { shootout: shootoutId, noFallback: true, skipFixDetect: true } : {}),
         })));
@@ -207,6 +220,7 @@ export function createOrchestratorTools({ jobs: jobsOpt = null, parent: parentOp
 
     async job_test({ id, rerun, timeout_s } = {}) {
       try {
+        if (resolvePerm() === "plan-only") return fail(new Error("running tests is disabled in plan-only mode"));
         const jobs = resolveJobs();
         let j = jobs.get(id);
         const give = (job) => ok({
@@ -236,13 +250,48 @@ export function createOrchestratorTools({ jobs: jobsOpt = null, parent: parentOp
         if (perm === "plan-only") return fail(new Error("applying changes is disabled in plan-only mode"));
         if (perm === "ask") return fail(new Error("applying changes is disabled in ask permission mode (the user reviews and clicks Apply in the UI)"));
         const jobs = resolveJobs();
-        return ok(briefFor(jobs, jobs.merge(id, files)));
+        let guarded = false;
+        const scope = () => {
+          if (!applySince) return;
+          // A one-turn grant must never authorize older work, other chats or a later turn.
+          const parent = resolveParent(null, jobs);
+          const job = jobs.get(id);
+          if (!parent || !/^[a-zA-Z0-9_-]+$/.test(parent) || job.parent !== parent ||
+              !(Date.parse(job.created) >= Date.parse(applySince))) {
+            return fail(new Error("Full Permission only covers jobs created in this turn."));
+          }
+          const chat = JSON.parse(fs.readFileSync(path.join(jobs.home, "chats", parent + ".json"), "utf8"));
+          const turn = chat.turns.at(-1);
+          guarded = turn?.guardedApply === true && loadSettings().permissionMode === "full-auto";
+          if (chat.status !== "running" || (!turn?.fullPermission && !guarded) || turn.started !== applySince || turn.finished) {
+            return fail(new Error("Full Permission has expired."));
+          }
+          return null;
+        };
+        const denied = scope();
+        if (denied) return denied;
+        const settings = loadSettings();
+        if (guarded && settings.selfReview) {
+          const parent = resolveParent(null, jobs);
+          const over = budgetGate(jobs, parent, settings.turnBudget);
+          if (over) return fail(new Error(over));
+          const patch = await reviewPatch(jobs, id, files, parent);
+          const expired = scope();
+          if (expired) return expired;
+          if (!guarded || !loadSettings().selfReview || jobs.diff(id) !== patch)
+            return fail(new Error("Review no longer applies. Request manual approval."));
+        }
+        return ok(briefFor(jobs, jobs.merge(id, files, { guarded })));
       } catch (e) { return fail(e); }
     },
 
     async job_discard({ id } = {}) {
       try {
+        if (resolvePerm() === "plan-only") return fail(new Error("discarding jobs is disabled in plan-only mode"));
         const jobs = resolveJobs();
+        // A lead may only discard the jobs of its own chat, never those of other chats or ones the user started.
+        const parent = resolveParent(null, jobs);
+        if ((jobs.get(id).parent || null) !== (parent || null)) return fail(new Error("job_discard only covers jobs created in this chat."));
         return ok(briefFor(jobs, jobs.discard(id)));
       } catch (e) { return fail(e); }
     },
@@ -284,6 +333,7 @@ export const ORCH_TOOL_SPECS = [
           role: { type: "string", enum: JOB_ROLES },
           title: { type: "string", description: "Short 3-6 word label" },
           fix_of: { type: "string", description: "Optional previous job id for a fix round" },
+          handoff_from: { type: "array", items: { type: "string" }, maxItems: 3, description: "Completed job IDs from this chat whose results and diffs this worker needs" },
           shootout: { type: ["boolean", "string"], description: "Optional model shootout group (only when user asked for shootout)" },
           timeout_min: { type: "integer" },
         },
@@ -397,7 +447,8 @@ export const ORCH_TOOL_SPECS = [
 
 export function getOrchToolSpecs(permissionMode = "ask") {
   if (permissionMode === "plan-only") {
-    return ORCH_TOOL_SPECS.filter((t) => t.function.name !== "job_merge");
+    // job_test runs project code and job_merge/job_discard change state: none of them in plan-only.
+    return ORCH_TOOL_SPECS.filter((t) => !["job_merge", "job_discard", "job_test"].includes(t.function.name));
   }
   return ORCH_TOOL_SPECS;
 }
@@ -410,11 +461,12 @@ server.registerTool("delegate", {
     "Start a self-contained task on another AI agent CLI and return a job id immediately (it runs in the background).",
     "agent: 'codex' (models: terra, sol [default], or a full slug; astra is blocked unless the user opted in),",
     "'local' (Ollama model via Codex, free and unlimited, can edit files; do not assign command/test/build/install tasks — use job_test or another agent), 'free' (free hosted models via a safe tool loop; pass model='auto' [default] or a full 'nvidia:<id>' / '<provider>:<id>' from the team options — never a bare alias like 'deepseek'; reads and, with write=true, edits files; cannot run commands/tests/builds/installs; opt-in),",
-    "'claude' (haiku [default], sonnet, opus), 'gemini' (hydrogen or argon), or 'cursor' (Cursor Agent CLI, auto model; effort is controlled by Cursor). effort: low|medium|high|xhigh.",
+    "'claude' (haiku [default], sonnet, opus), 'gemini' (hydrogen or neon), or 'cursor' (Cursor Agent CLI, auto model; effort is controlled by Cursor). effort: low|medium|high|xhigh.",
     "write=false: read-only answer. write=true: the worker edits files in its own git worktree branched from HEAD",
     "(uncommitted changes in the main tree are NOT visible to it); review with job_diff, then job_merge or job_discard.",
     "role: optional ('code', 'quick', 'review', 'research', 'images', 'playtest'). Use role='research' with write=false for questions needing current web information (enables web search on claude/codex; free/local are not supported for web research). Use role='playtest' with write=false to run a read-only, rate-limited Roblox Studio playtest via StudioMCP (agent optional, defaults to Settings playtest model; claude/codex only; mutating/edit/upload tools are blocked).",
     "The worker cannot see this conversation: put every detail it needs in `task` (files, constraints, done-condition).",
+    "handoff_from: optional array of completed job IDs from this chat. Pass the IDs when a worker needs those results and diffs.",
     "Dispatch independent tasks in parallel, then job_wait each.",
     "shootout: optional (true or short group name) to group 2-3 parallel write=true jobs into one side-by-side model shootout; multiplies token use and is ONLY allowed when the user explicitly asked for it in the current turn.",
     "If a worker's plan is near its usage limit or it hits a rate limit, the job is automatically moved to the next worker (codex → gemini → claude → free → local); job_wait follows the move.",
@@ -438,6 +490,7 @@ server.registerTool("delegate", {
     role: z.enum(JOB_ROLES).optional().describe("Optional job role; pass 'research' (with write=false) for current web research, or 'playtest' (with write=false) for read-only Roblox Studio playtesting"),
     title: z.string().optional(),
     fix_of: z.string().optional().describe("Optional previous job id for a fix round on the same files (passes only previous diff and failing check output)"),
+    handoff_from: z.array(z.string()).max(3).optional().describe("Completed job IDs from this chat whose results and diffs this worker needs"),
     shootout: z.union([z.boolean(), z.string().min(1).max(80)]).optional().describe("Group parallel write jobs as a model shootout; allowed ONLY when the user asked for a shootout in this turn"),
     timeout_min: z.number().int().min(1).max(120).optional(),
     chat_id: z.string().optional().describe("Optional chat id when provided in the prompt (validated against active chats)"),
@@ -494,6 +547,13 @@ server.registerTool("project_map", {
 }, (a) => defaultTools.handlers.project_map(a));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // The lead that started this server runs with a stripped environment (no provider keys), so this process reads the
+  // user's keys from their login shell itself. Only it holds them: each worker gets just its own provider's variables
+  // from workerEnv, and the lead's own tools never see them.
+  // Never under a test run or a throwaway HOME (the test-only force flag exists for a fake shell). Nothing is printed.
+  const tmpHome = (() => { try { const h = fs.realpathSync(os.homedir()); return tempRoots().some((t) => { let r = t; try { r = fs.realpathSync(t); } catch {} return h === r || h.startsWith(r + path.sep); }); } catch { return false; } })();
+  const testRun = process.env.TOKENWISE_TEST === "1" || !!process.env.NODE_TEST_CONTEXT || tmpHome;
+  if (!testRun || process.env.TOKENWISE_SHELL_ENV_FORCE === "1") (await import("./shellenv.js")).importShellEnv();
   startNotifyPump();
   await server.connect(new StdioServerTransport());
 }

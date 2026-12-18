@@ -42,14 +42,18 @@ export function agyModels() {
 
 /**
  * Antigravity bakes effort into the model id (e.g. gemini-3.8-flash-low).
- * Accepts a family ("hydrogen" = fast default, "argon" = frontier, "flash" = older) or a full id, plus our effort level.
+ * Accepts a family ("hydrogen" = fast default, "neon" = frontier; it replaced "argon", "flash" = older) or a full id, plus our effort level.
  */
 export function agySlug(model, effort) {
   const list = agyModels() || [];
   if (model && list.includes(model)) return model;
   const fam = (model || process.env.TOKENWISE_GEMINI_MODEL || "hydrogen").toLowerCase();
   const order = { low: ["low", "medium"], medium: ["medium", "low", "high"], high: ["high", "medium"], xhigh: ["xhigh", "high"] }[effort] || ["medium"];
-  const cands = list.filter((id) => id.startsWith("gemini") && id.includes(`-${fam}-`));
+  const inFamily = (f) => list.filter((id) => /^gemini-[\d.]+-/.test(id) && id.includes(`-${f}-`));
+  // Neon replaced Argon. Saved choices and older Antigravity versions may still use the other name.
+  const renamed = { argon: "neon", neon: "argon" }[fam];
+  let cands = inFamily(fam);
+  if (!cands.length && renamed) cands = inFamily(renamed);
   for (const e of order) { const hit = cands.find((id) => id.endsWith(`-${e}`)); if (hit) return hit; }
   if (cands[0]) return cands[0];
   throw new Error(`No Antigravity Gemini model for '${fam}'. Available: ${list.filter((x) => x.startsWith("gemini")).join(", ") || "none (sign in: run agy once)"}`);

@@ -10,7 +10,7 @@
 export const RATES = {
   "claude:haiku": [1, 0.1, 5], "claude:sonnet": [3, 0.3, 15], "claude:opus": [5, 0.5, 25],
   "codex:luna": [0.25, 0.025, 2], "codex:terra": [1.25, 0.125, 10], "codex:sol": [1.75, 0.175, 14], "codex:astra": [5, 0.5, 40],
-  "gemini:hydrogen": [0.3, 0.03, 2.5], "gemini:flash": [0.3, 0.03, 2.5], "gemini:argon": [1.25, 0.125, 10],
+  "gemini:hydrogen": [0.3, 0.03, 2.5], "gemini:flash": [0.3, 0.03, 2.5], "gemini:argon": [1.25, 0.125, 10], "gemini:neon": [1.25, 0.125, 10],
 };
 
 const zero = () => ({ input: 0, cached: 0, output: 0, total: 0, cost: 0, estimated: 0 });
@@ -76,9 +76,10 @@ export function aggregateUsage({ chats = [], jobs = [], days = 14, now = new Dat
   for (let i = days - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); keys.push(dayKey(d)); }
   const byDay = new Map(keys.map((k) => [k, { date: k, ...zero(), orch: zero(), workers: zero() }]));
   const byModel = new Map();
+  const byProfile = new Map();
   const totals = { ...zero(), orch: zero(), workers: zero(), turns: 0, jobs: 0, jobStats: jobStats() };
 
-  const take = (source, when, agent, model, tokens, cost, job = null) => {
+  const take = (source, when, agent, model, tokens, cost, job = null, leadName = null) => {
     if (source === "orch" && !tokens && !(cost > 0)) return; // turns without usage remain excluded
     if (!when) return;
     const t = new Date(when);
@@ -88,6 +89,12 @@ export function aggregateUsage({ chats = [], jobs = [], days = 14, now = new Dat
     const u = usageOf({ agent, model, tokens, cost });
     add(day, u); add(day[source], u);
     add(totals, u); add(totals[source], u);
+    const name = job?.profileName || leadName || agent;
+    const role = job ? job.profileRole || job.role || "worker" : "lead";
+    const profileKey = JSON.stringify([role,name]);
+    const profile = byProfile.get(profileKey) || {name,role,...zero()};
+    add(profile,u);
+    byProfile.set(profileKey,profile);
     const label = modelLabel(agent, model);
     const key = `${agent}|${label}`;
     const row = byModel.get(key) || { agent, model: label, turns: 0, jobs: 0, ...zero(), jobStats: jobStats() };
@@ -96,12 +103,13 @@ export function aggregateUsage({ chats = [], jobs = [], days = 14, now = new Dat
     byModel.set(key, row);
   };
 
-  for (const c of chats) for (const t of c.turns || []) take("orch", t.started, t.agent || "claude", t.modelUsed || t.model, t.tokens, t.cost);
+  for (const c of chats) for (const t of c.turns || []) take("orch", t.started, t.agent || "claude", t.modelUsed || t.model, t.tokens, t.cost, null, t.leadName);
   for (const j of jobs) take("workers", j.created, j.agent, j.modelUsed || j.model, j.tokens, j.cost, j);
 
   return {
     days,
     byDay: [...byDay.values()],
+    byProfile: [...byProfile.values()].sort((a,b)=>b.total-a.total),
     byModel: [...byModel.values()].sort((a, b) => b.cost - a.cost || b.total - a.total),
     totals,
   };

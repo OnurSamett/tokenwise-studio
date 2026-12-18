@@ -1534,10 +1534,18 @@ final class StudioWindow: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownlo
         super.init()
         scriptHandler.target = self
         dictation.web = web
-        window.title = "tokenwise studio — \(name)"
+        window.title = name
         window.contentMinSize = NSSize(width: 900, height: 600)
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // Standard title bar, tinted like the sidebar (--side) so it never clashes with the page.
+        // Not fullSizeContentView: the web view would take the drag events.
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(red: 23.0 / 255, green: 23.0 / 255, blue: 26.0 / 255, alpha: 1)
+                : NSColor(red: 241.0 / 255, green: 241.0 / 255, blue: 244.0 / 255, alpha: 1)
+        }
         let hasAutosaved = window.setFrameAutosaveName("tokenwise-studio:" + repo)
         if let frame = frame, frame.isValid, StudioWindow.isFrameVisible(frame.nsRect) {
             window.setFrame(frame.nsRect, display: false)
@@ -1575,7 +1583,7 @@ final class StudioWindow: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownlo
     func switchTo(repo newRepo: String) {
         self.repo = newRepo
         let name = (newRepo as NSString).lastPathComponent
-        window.title = "tokenwise studio — \(name)"
+        window.title = name
         dictation.cancel()
         restarted = false
         spinner.isHidden = false
@@ -1749,6 +1757,14 @@ final class StudioWindow: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownlo
                 dictation.start(langHint: body["lang"] as? String)
             } else if action == "stop" {
                 dictation.stop()
+            }
+        } else if type == "appearance" {
+            // The page's theme choice drives the window chrome; anything else is ignored.
+            switch (body["action"] as? String ?? "").lowercased() {
+            case "dark": window.appearance = NSAppearance(named: .darkAqua)
+            case "light": window.appearance = NSAppearance(named: .aqua)
+            case "auto": window.appearance = nil
+            default: break
             }
         } else if type == "project" {
             let action = (body["action"] as? String ?? "").lowercased()
@@ -2082,7 +2098,7 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
         }
         windows.removeValue(forKey: win.repo)
         win.repo = newRepo
-        win.window.title = "tokenwise studio — \((newRepo as NSString).lastPathComponent)"
+        win.window.title = (newRepo as NSString).lastPathComponent
         windows[newRepo] = win
         saveAppStateNow(recordingOpenedRepo: newRepo)
     }
@@ -2199,7 +2215,14 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .sound])
+        let repo = n.request.content.userInfo["repo"] as? String
+        DispatchQueue.main.async {
+            if let repo = repo, self.windows[repo]?.window.isKeyWindow == true {
+                done([])
+            } else {
+                done([.banner, .sound])
+            }
+        }
     }
 }
 

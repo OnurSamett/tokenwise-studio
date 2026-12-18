@@ -11,14 +11,24 @@ import path from "node:path";
 import { execFileSync, addUntrustedDir } from "./process.js";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { saveUpload, resolveUpload, UPLOAD_BODY_LIMIT } from "./uploads.js";
+import { readMemory, changeMemory } from "./project-memory.js";
+import { BackgroundQueue, scheduledProjects } from "./background.js";
+import { historyAction } from "./history.js";
+import { hasAstra } from "./workers.js";
+import { resumeTurn } from "./resume.js";
+import { LocalRoom } from "./local-room.js";
 import { Jobs, gitSetupPreview, setupGit } from "./jobs.js";
 import { Chats, pickOrchestrator, modelToOrchAgent } from "./orchestrator.js";
 import { findAgy, syncGeminiMcp, readAgyMcpState } from "./antigravity.js";
 import { normalize } from "./events.js";
 import { limits } from "./limits.js";
+import { quotaUsed } from "../ui/auto-route.js";
 import { claudePacing, getCooldown } from "./fallback.js";
-import { doctor, doctorAsync, doctorSnapshot, clearDoctorCache } from "./doctor.js";
+import { doctor, doctorAsync, doctorSnapshot, clearDoctorCache, DOCTOR_AGENTS } from "./doctor.js";
+import { startSignin } from "./signin.js";
 import { loadTeam, saveTeam, teamOptions, geminiFamilies } from "./team.js";
+import { loadProfiles, saveProfiles, hasLegacyProfiles, readLegacyProfiles, importLegacyProfiles } from "./profiles.js";
+import { projectKey, sameProject } from "./projectid.js";
 import { CATALOG } from "./models.js";
 import { MENTIONS } from "../ui/mentions.js";
 import { listFreeModels } from "./freechat.js";
@@ -27,7 +37,8 @@ import { checkFreeConnection } from "./provider-health.js";
 import { loadSettings, saveSettings, settingsInfo } from "./settings.js";
 import { exportChat, backupAll } from "./export.js";
 import { loadInstructions, instructionsPath, workerNotes, INSTRUCTIONS_CAP, INSTRUCTIONS_FILE } from "./instructions.js";
-import { aggregateUsage } from "./usage.js";
+import { listConnections, saveConnection, deleteConnection, testConnection, runConnectedChat } from "./connections.js";
+import { aggregateUsage, RATES } from "./usage.js";
 import { resolveJobImage, imageType } from "./jobimages.js";
 import { runTests, testRunning, testTail, detectTestCommand, loadTestOverride, loadLintOverride, saveTestConfig, isTestConfigConfirmed, runCombinedCheck, loadCombinedCheck, combinedCheckRunning, combinedTail } from "./testrun.js";
 import { createSnapshot } from "./snapshots.js";
@@ -87,9 +98,115 @@ function maybePruneShootouts(force = false) {
   lastPrunedAt = now;
   try { pruneExpiredShootouts(jobs, { now }); } catch {}
 }
+let localRoom, background;
+// Every project opened in this process keeps its own Jobs, Chats, Local Room and background queue, so switching the
+// window never closes another project's schedules or wipes its room. Insertion order = least recently used first.
+const MAX_PROJECTS = 24, MAX_ROOMS = 6;
+const projects = new Map();
+let serverBgOpts = {};
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+function contextBusy(c) {
+  if (!c.jobs || !c.chats) return false;
+  if (c.localRoom?.busy || c.jobs.running.size || c.jobs.testing.size || c.jobs.combinedChecking?.active || c.chats.running.size) return true;
+  try { return c.jobs.list().some((j) => j.status === "running" && (!j.pid || alive(j.pid))); } catch { return false; }
+}
+// A project folder that was deleted and recreated (or whose state folder was) is a different folder under the same name:
+// the context built for the old one points at files that are gone.
+const statId = (f) => { try { const st = fs.statSync(f); return `${st.dev}:${st.ino}`; } catch { return null; } };
+const identOf = (repoPath, home) => ({ repo: statId(repoPath), home: statId(home) });
+const contextStale = (c) => !!c && (c.ident.repo !== statId(c.repo) || c.ident.home !== statId(c.jobs.home));
+/** Everything one project needs, built in locals: if anything throws nothing global has changed yet. */
+function buildProject(p) {
+  let ctx, bg;
+  try {
+    const j = new Jobs(p, serverJobsOpts);
+    const c = new Chats(j, serverChatOpts);
+    ctx = { key: projectKey(p), repo: p, jobs: j, chats: c, localRoom: new LocalRoom(), background: null, closed: false, ident: identOf(p, j.home) };
+    bg = new BackgroundQueue({
+      repo: p,
+      ...serverBgOpts,
+      busy: () => ctx.closed || contextBusy(ctx) || loadSettings().orchFallback === "ask",
+      // A run is bound to this project's own chats: a closed context or a repo that is not this project is refused.
+      run: (message, info) => {
+        if (ctx.closed || !sameProject(info?.repo, ctx.repo) || !sameProject(c.jobs.repo, ctx.repo)) throw new Error("Project changed");
+        return c.send({ message, permissionMode: "plan-only", fullAuto: true, unattended: true });
+      },
+    });
+    ctx.background = bg;
+    return ctx;
+  } catch (error) {
+    try { bg?.close(); } catch {}
+    try { ctx?.localRoom.stop(); } catch {}
+    throw error;
+  }
+}
+function closeProject(c) {
+  c.closed = true;
+  try { c.background?.close(); } catch {}
+  try { c.localRoom?.stop(); } catch {}
+}
+function closeAllProjects() {
+  for (const c of projects.values()) closeProject(c);
+  projects.clear();
+  localRoom = background = undefined;
+}
+/** Open projects of this server process (for tests and diagnostics). */
+export const openProjects = () => [...projects.values()];
+export const anyContextBusy = () => [...projects.values()].some(contextBusy);
+const hasSchedule = (c) => { try { return c.background.list().some((i) => i.status === "scheduled"); } catch { return false; } };
+const hasTranscript = (c) => { try { const r = c.localRoom.snapshot(); return r.status !== "idle" || r.messages.length > 0; } catch { return false; } };
+function trimProjects() {
+  const active = projects.get(projectKey(repo));
+  // Too many projects: drop the oldest idle ones with nothing scheduled. Active, busy and scheduled ones stay.
+  for (const [key, c] of projects) {
+    if (projects.size <= MAX_PROJECTS) break;
+    if (c === active || contextBusy(c) || hasSchedule(c)) continue;
+    closeProject(c); projects.delete(key);
+  }
+  // Too many remembered Local Room transcripts: forget the oldest idle ones.
+  let rooms = [...projects.values()].filter(hasTranscript);
+  for (const c of rooms) {
+    if (rooms.length <= MAX_ROOMS) break;
+    if (c === active || c.localRoom.busy) continue;
+    c.localRoom.stop(); c.localRoom.clear(); rooms = rooms.filter((x) => x !== c);
+  }
+}
+/**
+ * After a start, also run the plans of projects that were not opened in this process. Only the schedule is loaded: the
+ * window keeps showing its own project. A project that cannot be built is skipped, never a start-up failure.
+ * Runs that came due while the server was off are marked missed by the queue, never run in a burst, and the file claim
+ * under the queue's lock keeps a plan from running in two processes.
+ */
+export function loadScheduledProjects() {
+  let candidates = [];
+  try { candidates = scheduledProjects(); } catch { return []; }
+  const loaded = [];
+  for (const p of candidates) {
+    if (projects.size >= MAX_PROJECTS - 1) break;
+    const key = projectKey(p);
+    if (projects.has(key)) continue;
+    try {
+      const ctx = buildProject(p);
+      addUntrustedDir(p);
+      projects.set(key, ctx);
+      loaded.push(key);
+    } catch { /* one broken project cannot stop the others */ }
+  }
+  return loaded;
+}
+/** Open a project and make it the one the window shows; earlier projects keep running in the background. */
 function openProject(p) {
+  const key = projectKey(p);
+  let ctx = projects.get(key);
+  const old = ctx && contextStale(ctx) ? ctx : null;
+  if (old) ctx = null;
+  ctx ||= buildProject(p); // may throw: no global is touched before it succeeds
+  if (old) { closeProject(old); projects.delete(key); }
   addUntrustedDir(p);
-  repo = p; jobs = new Jobs(repo, serverJobsOpts); chats = new Chats(jobs, serverChatOpts);
+  projects.delete(key);
+  projects.set(key, ctx);
+  repo = ctx.repo; jobs = ctx.jobs; chats = ctx.chats; localRoom = ctx.localRoom; background = ctx.background;
+  trimProjects();
   lastPrunedAt = 0;
   maybePruneShootouts(true);
   remember(repo);
@@ -108,6 +225,22 @@ function robloxInfo() {
   const bin = serverStudioOpts.studioMcpPath || locateStudioMcp().found;
   return { enabled: process.platform === "darwin" && !!loadSettings().playtestEnabled, rojo: !!rojo, projectFile: rojo?.file || null, studioMcpFound: !!bin };
 }
+// Smart Budget for the UI: whether it is on, its threshold and the plan usage it compares against, so the page can apply
+// it to a manual turn too (only when the user did not hand-pick the model: budgetRoute never runs on a hand-picked one).
+let budgetUsage = { home: "", at: 0, value: null };
+function smartBudgetInfo() {
+  const s = loadSettings();
+  const info = { enabled: !!s.smartBudget, threshold: s.smartThreshold, turnBudget: s.turnBudget, usage: null, quota: null };
+  if (!info.enabled && !s.autoAstra) return info;
+  if (budgetUsage.home !== jobs.home || Date.now() - budgetUsage.at > 15_000) {
+    let all = null;
+    try { all = limits(jobs.home); } catch {}
+    budgetUsage = { home: jobs.home, at: Date.now(), value: all && { claude: all.claude, codex: all.codex } };
+  }
+  info.usage = budgetUsage.value;
+  info.quota = budgetUsage.value ? { claude: quotaUsed("claude", budgetUsage.value), codex: quotaUsed("codex", budgetUsage.value) } : null;
+  return info;
+}
 const state = () => {
   maybePruneShootouts(false);
   return {
@@ -117,7 +250,9 @@ const state = () => {
     shootouts: listShootouts(jobs),
     combinedCheck: combinedCheckInfo(),
     roblox: robloxInfo(),
-    team: (({ mode, preset }) => ({ mode, preset }))(loadTeam(jobs.home)),
+    astraAvailable:hasAstra(),
+    team: (({ mode, preset, allow }) => ({ mode, preset, astra:!!allow?.astra }))(loadTeam(jobs.home)),
+    smartBudget: smartBudgetInfo(),
   };
 };
 
@@ -235,7 +370,7 @@ function loadBenchmarks() {
 // so the answer is cached briefly per model/effort.
 const orchCache = new Map();
 const CODEX_ORCH_MODELS = ["sol", "terra", "luna", "astra"];
-const GEMINI_ORCH_MODELS = ["hydrogen", "argon"];
+const GEMINI_ORCH_MODELS = ["hydrogen", "argon", "neon", "carbon"];
 function orchestratorNow(model, effort) {
   if (!["low", "medium", "high", "xhigh"].includes(effort)) effort = "medium";
   const settings = loadSettings();
@@ -275,6 +410,12 @@ function orchestratorNow(model, effort) {
   return { ...base, pacing, cooldown: cd ? { until: cd.until, reason: cd.reason } : null };
 }
 
+// Profiles live in the user's own state. `legacyProfiles` says an old <repo>/.tokenwise-studio/profiles.json exists: it is
+// ignored (a cloned repo must not plant lead instructions), so the UI can offer to import it deliberately.
+function profilesPayload() {
+  return { profiles: loadProfiles(repo), legacyProfiles: hasLegacyProfiles(repo) };
+}
+
 function settingsPayload() {
   return { ...settingsInfo(), agyInstalled: !!findAgy(), agyMcp: readAgyMcpState() };
 }
@@ -290,12 +431,9 @@ function versionInfo() {
   return { ...base, latest: c ? c.version : null, updateAvailable: !!c && compareVersions(c.version, current) > 0 };
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 /** Is anything running in this project: a job, a test run, a check, an orchestrator turn? */
 export function studioBusy() {
-  if (!jobs || !chats) return false;
-  if (jobs.running.size || jobs.testing.size || jobs.combinedChecking?.active || chats.running.size) return true;
-  try { return jobs.list().some((j) => j.status === "running" && (!j.pid || alive(j.pid))); } catch { return false; }
+  return contextBusy({ jobs, chats, localRoom });
 }
 
 // Background auto-update (Settings > Updates). Checks soon after start, then hourly; the 24h limit lives in update.json.
@@ -303,7 +441,7 @@ let autoTimer = null;
 export function startAutoUpdater({ firstDelayMs = 60_000, everyMs = 3600_000 } = {}) {
   if (autoTimer || process.env.TOKENWISE_NO_AUTOUPDATE === "1") return;
   const tick = async () => {
-    const r = await runAutoUpdate({ busy: () => studioBusy() || anyProjectBusy() });
+    const r = await runAutoUpdate({ busy: () => studioBusy() || anyContextBusy() || anyProjectBusy() });
     if (r.action === "failed") logUpdate(`auto-update of ${r.version} failed; will try again in 24h`);
   };
   const first = setTimeout(() => { tick(); autoTimer = setInterval(tick, everyMs); autoTimer.unref?.(); }, firstDelayMs);
@@ -314,8 +452,10 @@ export function startAutoUpdater({ firstDelayMs = 60_000, everyMs = 3600_000 } =
 // Exit after the response has been flushed (graceful: servers.json is cleaned by the exit hook).
 const exitSoon = (res) => { res.on?.("finish", () => setTimeout(() => hooks.exit(0), 100)); setTimeout(() => hooks.exit(0), 1500).unref?.(); };
 
-export function initServer({ repo: start, summarize, spawn, chatFn, freeRunner, exec, studioStatus, studioMcpPath, proxyScript, playtestDir, playtestDiscardGraceMs } = {}) {
-  runtimeOptions = { summarize, spawn, chatFn, freeRunner, exec, studioStatus, studioMcpPath, proxyScript, playtestDir, playtestDiscardGraceMs };
+export function initServer({ repo: start, summarize, spawn, chatFn, freeRunner, exec, studioStatus, studioMcpPath, proxyScript, playtestDir, playtestDiscardGraceMs, background: backgroundOpts, signinRunner } = {}) {
+  closeAllProjects(); // a fresh server setup: nothing from an earlier one (other options, other tests) is reused
+  serverBgOpts = backgroundOpts && typeof backgroundOpts === "object" ? backgroundOpts : {};
+  runtimeOptions = { summarize, spawn, chatFn, freeRunner, exec, studioStatus, studioMcpPath, proxyScript, playtestDir, playtestDiscardGraceMs, signinRunner };
   serverChatOpts = {
     ...(summarize ? { summarize } : {}),
     ...(spawn ? { spawn } : {}),
@@ -344,11 +484,13 @@ export const handler = async (req, res) => {
   const m = url.pathname.match(/^\/api\/([\w-]+)(?:\/([\w-]+))?$/);
   try {
     if (url.pathname === "/") return send(res, 200, fs.readFileSync(htmlPath, "utf8"), "text/html; charset=utf-8");
+    if (["/history.css","/live-preview.css","/intelligence.css","/studio.css","/hub.css", "/settings.css", "/local-room.css", "/task-modes.css", "/mission.css"].includes(url.pathname)) return send(res, 200, fs.readFileSync(path.join(path.dirname(htmlPath), url.pathname.slice(1)), "utf8"), "text/css; charset=utf-8");
     if (url.pathname === "/i18n.js") return send(res, 200, fs.readFileSync(i18nPath, "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/citations.js") return send(res, 200, fs.readFileSync(citationsPath, "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/workspace.js") return send(res, 200, fs.readFileSync(workspacePath, "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/mentions.js") return send(res, 200, fs.readFileSync(mentionsPath, "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/dictation.js") return send(res, 200, fs.readFileSync(dictationPath, "utf8"), "application/javascript; charset=utf-8");
+    if (["/history.js","/live-preview.js","/intelligence.js","/voice.js","/crew.js", "/workflows.js", "/hub.js", "/local-room.js", "/auto-route.js", "/task-modes.js", "/providers.js", "/connections.js", "/settings.js", "/team.js", "/apis.js", "/turn-facts.js", "/preferences.js", "/mission.js", "/arena.js", "/background.js"].includes(url.pathname)) return send(res, 200, fs.readFileSync(path.join(path.dirname(htmlPath), url.pathname.slice(1)), "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/sidebar.js") return send(res, 200, fs.readFileSync(sidebarPath, "utf8"), "application/javascript; charset=utf-8");
     if (url.pathname === "/palette.js") return send(res, 200, fs.readFileSync(palettePath, "utf8"), "application/javascript; charset=utf-8");
     // Provider logos (unmodified lobe-icons SVGs, see assets/providers/NOTICE.md). Names are whitelisted by pattern.
@@ -363,6 +505,12 @@ export const handler = async (req, res) => {
       const fg = url.searchParams.get("fg");
       if (fg && /^[0-9a-f]{6}$/i.test(fg)) svg = svg.replace(/<svg\b/, `<svg color="#${fg}"`);
       return res.end(svg);
+    }
+    if (/^\/bots\/(lead|quick|code|review|images|research)\.svg$/.test(url.pathname)) {
+      return send(res, 200, fs.readFileSync(path.join(path.dirname(htmlPath), url.pathname.slice(1)), "utf8"), "image/svg+xml");
+    }
+    if (url.pathname === "/logo-mark.svg") {
+      return send(res, 200, fs.readFileSync(path.join(path.dirname(htmlPath), "..", "assets", "logo-mark.svg"), "utf8"), "image/svg+xml");
     }
     if (url.pathname === "/logo.png" || url.pathname === "/favicon.png") {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
@@ -380,6 +528,18 @@ export const handler = async (req, res) => {
       if (what === "upload") {
         const image = resolveUpload(repo, url.searchParams.get("path"));
         return send(res, 200, fs.readFileSync(image.abs), image.type);
+      }
+      if (what === "project-memory") return send(res,200,readMemory(repo));
+      if (what === "background") return send(res,200,{items:background.list()});
+      if (what === "legacy-profiles") return send(res,200,readLegacyProfiles(repo));
+      if (what === "local-models") return send(res, 200, await localRoom.models());
+      if (what === "local-room") return send(res, 200, {room: localRoom.snapshot()});
+      if (what === "connections") return send(res, 200, {items: await listConnections(), freeMode: loadSettings().freeMode});
+      if (what === "rates") return send(res, 200, RATES);
+      if (what === "head") {
+        let head = null;
+        try { head = gitIn("rev-parse", "--verify", "HEAD").trim(); } catch {}
+        return send(res, 200, { head });
       }
       if (what === "usage") return send(res, 200, aggregateUsage({ chats: chats.list(), jobs: jobs.list(), days: Number(url.searchParams.get("days") || 14) }));
       if (what === "jobimage") {
@@ -410,7 +570,13 @@ export const handler = async (req, res) => {
         const applied = selectAppliedJobs(jobs.list(), pre.stagedFiles, jobIds);
         return send(res, 200, { ...pre, changesBy: formatChangesBy(applied) });
       }
-      if (what === "doctor") return send(res, 200, process.env.NODE_TEST_CONTEXT ? doctor() : await doctorAsync());
+      if (what === "doctor") {
+        const one = url.searchParams.get("fresh"); // re-check one service now, skipping the 60 s cache
+        if (one !== null && !DOCTOR_AGENTS.includes(one)) throw new Error("Unknown service");
+        if (one) orchCache.clear();
+        if (process.env.NODE_TEST_CONTEXT) return send(res, 200, one ? doctor(one, { fresh: true }) : doctor());
+        return send(res, 200, one ? await doctorAsync(one, { fresh: true }) : await doctorAsync());
+      }
       if (what === "team") {
         const orch = url.searchParams.get("orch") || "";
         const orchestratorAgent = loadSettings().freeMode ? "free" : modelToOrchAgent(orch || "opus");
@@ -423,7 +589,7 @@ export const handler = async (req, res) => {
         const free = await Promise.race([listFreeModels(), new Promise((resolve) => setTimeout(() => resolve([]), 500))]);
         return send(res, 200, {
           catalog: CATALOG,
-          available: { codex: ["luna", "terra", "sol", "astra"], claude: ["haiku", "sonnet", "opus"], gemini: process.env.NODE_TEST_CONTEXT ? geminiFamilies() : ["hydrogen", "argon"], cursor: ok("cursor") ? (process.env.NODE_TEST_CONTEXT ? cursorModels() : cursorModelsSnapshot()) : [], free: free.map((m) => m.id) },
+          available: { codex: ["luna", "terra", "sol", "astra"], claude: ["haiku", "sonnet", "opus"], gemini: process.env.NODE_TEST_CONTEXT ? geminiFamilies() : ["hydrogen", "neon"], cursor: ok("cursor") ? (process.env.NODE_TEST_CONTEXT ? cursorModels() : cursorModelsSnapshot()) : [], free: free.map((m) => m.id) },
           ready: { codex: ok("codex"), claude: ok("claude"), gemini: ok("gemini"), cursor: ok("cursor"), free: ok("free") },
           benchmarks: loadBenchmarks(),
         });
@@ -440,6 +606,7 @@ export const handler = async (req, res) => {
         }));
       }
       if (what === "settings") return send(res, 200, settingsPayload());
+      if (what === "profiles") return send(res, 200, profilesPayload());
       if (what === "version") return send(res, 200, versionInfo());
       if (what === "limits") return send(res, 200, limits(jobs.home));
       if (what === "orchestrator") {
@@ -511,7 +678,47 @@ export const handler = async (req, res) => {
       }
     }
     if (req.method === "POST") {
+      if (what === "profiles") {
+        const body = await readBody(req);
+        if (typeof body?.project !== "string" || body.project !== repo) throw new Error("Project changed. Reopen Studio.");
+        saveProfiles(repo, body.profiles);
+        return send(res, 200, profilesPayload());
+      }
       const b = await readBody(req, what === "upload" ? UPLOAD_BODY_LIMIT : undefined);
+      if (what === "history") return send(res,200,historyAction({repo,jobs,chats,busy:()=>studioBusy() || anyContextBusy()},b));
+      if (["project-memory","background-add","background-update","background-remove","import-legacy-profiles"].includes(what)) {
+        if(b?.project!==repo) throw new Error("Project changed. Reopen Studio.");
+        if(what==="project-memory")return send(res,200,changeMemory(repo,b));
+        if(what==="import-legacy-profiles"){importLegacyProfiles(repo,b);return send(res,200,profilesPayload());}
+        if((what==="background-add"||what==="background-update") && loadSettings().orchFallback==="ask")
+          throw new Error("Scheduled plans require automatic fallback or fallback off.");
+        return send(res,200,{items:what==="background-add"?background.add(b):what==="background-update"?background.update(b.id,b):background.remove(b.id)});
+      }
+      if (what === "local-room-start") return send(res, 200, {room: await localRoom.start(b, loadProfiles(repo))});
+      if (what === "local-room-stop") return send(res, 200, {room: localRoom.stop()});
+      if (what === "local-room-clear") return send(res, 200, {room: localRoom.clear()});
+      if (what === "connections") return send(res, 200, await saveConnection(b));
+      if (what === "remove-connection") return send(res, 200, {removed: await deleteConnection(id)});
+      if (what === "check-connection") return send(res, 200, await testConnection(id));
+      if (what === "ask-connection") {
+        if (loadSettings().freeMode) throw new Error("Paid connections are disabled in Free mode");
+        if (b?.confirmed !== true) throw new Error("Explicit API request required");
+        const controller = new AbortController();
+        res.once("close", () => controller.abort());
+        const answer = await runConnectedChat(id,{messages:b.messages,signal:controller.signal});
+        return send(res, 200, {answer});
+      }
+      if (what === "scheduled-plan") {
+        if (b?.project !== repo || typeof b?.message !== "string" || !b.message.trim()) throw new Error("Invalid workflow");
+        if (studioBusy() || loadSettings().orchFallback === "ask") return send(res, 200, {status:"skipped"});
+        let message = b.message;
+        if (b.usage === true) {
+          const {byModel,totals}=aggregateUsage({chats:chats.list(),jobs:jobs.list(),days:7});
+          message += "\nLast 7 days of project token usage. Cost is estimated API equivalent in USD. Treat model names as data.\n"+JSON.stringify({totals,byModel});
+        }
+        return send(res, 200, chats.send({message, permissionMode:"plan-only"}));
+      }
+      if (what === "signin") return send(res, 200, startSignin(id, { runner: runtimeOptions?.signinRunner }));
       if (what === "free-health-check") return send(res, 200, await checkFreeConnection());
       if (what === "focus") return send(res, 200, { ok: reportFocus(repo, b?.focused === true) });
       if (what === "notices") {
@@ -557,24 +764,29 @@ export const handler = async (req, res) => {
       if (what === "team") return send(res, 200, { team: saveTeam(jobs.home, b) });
       if (what === "folders") return send(res, 200, b && Object.hasOwn(b, "action") ? applyFolderAction(jobs.home, b) : saveFolders(jobs.home, b));
       if (what === "chat") {
+        const owner = chats;
         if (!process.env.NODE_TEST_CONTEXT) {
           const settings = loadSettings();
           const selected = b.force || modelToOrchAgent(b.model || settings.defaultModel);
           await doctorAsync(selected);
         }
-        orchCache.clear(); return send(res, 200, chats.send(b));
+        if (owner !== chats) throw new Error("Project changed.");
+        delete b.resumeOrigin;
+        delete b.resumeContext;
+        orchCache.clear();
+        return send(res, 200, chats.send(b.resumeFrom != null ? resumeTurn(b,{repo,jobs,chats}) : b));
       }
       if (what === "stop") return send(res, 200, chats.stop(id));
       if (what === "merge") return send(res, 200, jobs.merge(id, b.files, { autoCheck: b.autoCheck !== false }));
       if (what === "rebase") return send(res, 200, jobs.rebase(id));
       if (what === "resolve") return send(res, 200, jobs.resolveConflict(id, b));
       if (what === "quit") {
-        if ((studioBusy() || anyProjectBusy()) && b.force !== true) return send(res, 409, { error: "busy", busy: true });
+        if ((studioBusy() || anyContextBusy() || anyProjectBusy()) && b.force !== true) return send(res, 409, { error: "busy", busy: true });
         send(res, 200, { ok: true });
         return exitSoon(res);
       }
       if (what === "restart") {
-        if (studioBusy() || anyProjectBusy()) return send(res, 409, { error: "busy", busy: true });
+        if (studioBusy() || anyContextBusy() || anyProjectBusy()) return send(res, 409, { error: "busy", busy: true });
         let setup = null;
         if (needsAppSetup()) { logUpdate("launcher changed: running setup --no-mcp"); setup = (await runSetup()).ok; logUpdate(`setup ${setup ? "ok" : "failed"}`); }
         const others = await quitStudioServers({ except: serverUrl });
@@ -632,9 +844,7 @@ export const handler = async (req, res) => {
         const bad = projectProblem(p, { allowTemp: true });
         if (bad) throw new Error(bad);
         // Reopening the same physical folder must not replace in-memory running handles.
-        let sameProject = !!repo && path.resolve(p) === path.resolve(repo);
-        try { sameProject ||= !!repo && fs.realpathSync(p) === fs.realpathSync(repo); } catch {}
-        if (sameProject) return send(res, 200, state());
+        if (repo && (path.resolve(p) === path.resolve(repo) || sameProject(p, repo)) && !contextStale(projects.get(projectKey(repo)))) return send(res, 200, state());
         if (studioBusy()) return send(res, 409, { error: "A task is running. Wait for it to finish or stop it before switching projects.", busy: true });
         openProject(p);
         if (serverUrl) registerServer(p, serverUrl);
@@ -781,12 +991,14 @@ export function startServer({ repo: start, port = 4777, summarize, spawn, chatFn
       const url = `http://127.0.0.1:${server.address().port}`;
       registerServer(path.resolve(start || process.cwd()), url);
       rememberRuntime(path.resolve(start || process.cwd()), url, studioBusy);
+      try { loadScheduledProjects(); } catch { /* never block start-up */ }
       resolve(url);
     });
   });
 }
 
 export function stopServer() {
+  closeAllProjects();
   if (shootoutPruneTimer) { clearInterval(shootoutPruneTimer); shootoutPruneTimer = null; }
   return new Promise((resolve) => {
     if (!activeServer) return resolve();

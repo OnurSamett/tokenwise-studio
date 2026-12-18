@@ -10,7 +10,7 @@ Open a Git project, describe a change and review the resulting files in one work
   <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/github/package-json/v/OnurSamett/tokenwise-studio?label=version"></a>
 </p>
 
-<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#from-a-bug-report-to-a-reviewed-fix">Walkthrough</a> · <a href="#preview">Preview</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
+<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#from-a-bug-report-to-a-reviewed-fix">Walkthrough</a> · <a href="#studio-0110">What’s new</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
 
 <p align="center"><b>Getting started:</b> <a href="docs/getting-started.md">English</a> · <a href="docs/baslangic.md">Türkçe</a> · <a href="docs/setup-es.md">Español</a> · <a href="docs/setup-de.md">Deutsch</a> · <a href="docs/setup-fr.md">Français</a></p>
 
@@ -28,9 +28,11 @@ With manual approval enabled, here's what to look for at each step.
 
 **Already working in a terminal?** The [tokenwise skill](https://github.com/OnurSamett/tokenwise) helps your existing coding agent choose models and reasoning effort. Studio adds a project workspace, isolated workers and visual review. Either works independently.
 
-## Preview
+<a id="preview"></a>
 
-> These screenshots use sample data from the Orbit project in a local development build. The [public installer](#install) does not include these updates yet.
+## Studio 0.11.0
+
+> [Watch the animated tour](https://tokenwise.site/studio/#studio-tour) · [Get Studio 0.11.0](https://github.com/OnurSamett/tokenwise-studio/releases/tag/v0.11.0). Screenshots use sample project data.
 
 ### Meet the team
 
@@ -73,16 +75,16 @@ Open a static HTML file, choose **Visual edit** and select a button. Studio puts
 | **Rewind** | Preview and confirm the changes Studio applied in this chat since a selected turn. Conflicting edits or missing snapshots block the restore. |
 | **Voice** | Dictate a draft and listen to replies where speech is supported. |
 
-[Explore the preview in English or Turkish](https://tokenwise.site/studio/#studio-preview)
+[Explore Studio in English or Turkish](https://tokenwise.site/studio/#studio-preview)
 
 <details>
 <summary>Türkçe • Orbit örneğiyle Studio nasıl çalışır?</summary>
 
 Bir parkur bağlantısını yenileyince zorluk filtresi kayboluyor. Studio’ya hatayı tarif edip yalnızca filtreyi düzeltmesini ve bir test eklemesini iste. Yazma yetkisi olan ajan ayrı bir Git çalışma ağacında çalışır. Manuel onay modunda değişiklikleri dosya dosya inceleyip seçtiklerini kendi projene uygularsın. Commit sana kalır.
 
-Önizleme sürümünde proje ekibini seçebilirsin. Örneğin Atlas işi koordine eder, Leo düzeltmeyi hazırlar, Mira aynı hatanın tekrarlanmasını önleyen testi inceler. Basit bir yazım hatasında Luna önerilebilir. Birden fazla servisi etkileyen veritabanı geçişinde Astra önerisi ek kota uyarısıyla görünür. Otomatik Astra seçimi ayrıca izin gerektirir.
+Studio 0.11.0 sürümünde proje ekibini seçebilirsin. Örneğin Atlas işi koordine eder, Leo düzeltmeyi hazırlar, Mira aynı hatanın tekrarlanmasını önleyen testi inceler. Basit bir yazım hatasında Luna önerilebilir. Birden fazla servisi etkileyen veritabanı geçişinde Astra önerisi ek kota uyarısıyla görünür. Otomatik Astra seçimi ayrıca izin gerektirir.
 
-[Kurulum rehberi](docs/baslangic.md) · [Türkçe önizleme](https://tokenwise.site/studio/#studio-preview)
+[Kurulum rehberi](docs/baslangic.md) · [Türkçe tanıtım](https://tokenwise.site/studio/#studio-preview)
 
 </details>
 
@@ -180,7 +182,7 @@ Then run `tokenwise-studio.cmd --browser` in a project folder. This one-liner in
 Requirements:
 
 - Node 20+, git
-- At least one worker CLI, signed in: [Codex CLI](https://github.com/openai/codex) (`codex login`), [Claude Code](https://www.npmjs.com/package/@anthropic-ai/claude-code) (`claude auth login`), Gemini via [Google Antigravity](https://antigravity.google) (`agy`, included in Gemini.app on macOS; run it once to sign in with your Google account; models `hydrogen` (fast, default) and `argon` (frontier)) or [Gemini CLI](https://github.com/google-gemini/gemini-cli) with `GEMINI_API_KEY` (Gemini CLI's own Google sign-in no longer works for individuals)
+- At least one worker CLI, signed in: [Codex CLI](https://github.com/openai/codex) (`codex login`), [Claude Code](https://www.npmjs.com/package/@anthropic-ai/claude-code) (`claude auth login`), Gemini via [Google Antigravity](https://antigravity.google) (`agy`, included in Gemini.app on macOS; run it once to sign in with your Google account; models `hydrogen` (fast, default) and `neon` (frontier)) or [Gemini CLI](https://github.com/google-gemini/gemini-cli) with `GEMINI_API_KEY` (Gemini CLI's own Google sign-in no longer works for individuals)
 
 ```bash
 curl -fsSL https://tokenwise.site/install.sh | sh
@@ -409,7 +411,7 @@ The Team settings have a *Web research* role. Research jobs (`delegate` with `ro
 |---|---|---|---|
 | Codex | Codex Luna | Codex Terra, Codex Sol | Codex Astra |
 | Claude | Claude Haiku | Claude Sonnet | Claude Opus |
-| Gemini (Antigravity) | Gemini Flash | Gemini Hydrogen | Gemini Argon |
+| Gemini (Antigravity) | Gemini Flash | Gemini Hydrogen | Gemini Neon |
 | Free (NVIDIA) | Laguna XS 2.1, Nemotron 3.5 Lightning | DeepSeek V4.1 Flash, GLM 5.3 Flash, MiniMax M3.1 Flash, GPT-OSS | Kimi K3.1 Pro, Mistral Large 4, Nemotron 3 Ultra, Step 5 Preview |
 
 Free NVIDIA models can be picked individually in the Team panel.

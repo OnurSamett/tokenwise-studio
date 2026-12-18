@@ -45,6 +45,7 @@ import {
 import { DEFAULTS, loadSettings, saveSettings } from "../src/settings.js";
 import { teamGuide, teamOptions } from "../src/team.js";
 import { handler, initServer } from "../src/ui.js";
+import { saveProfiles } from "../src/profiles.js";
 
 const tmp = (prefix = "tw-orch-") => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
@@ -104,7 +105,7 @@ function initGitRepo() {
   return repo;
 }
 
-function installFakeWorkerBin(binDir) {
+function installFakeWorkerBin(binDir, workerPromptFile = null) {
   fs.mkdirSync(binDir, { recursive: true });
   const codexScript = [
     `#!${process.execPath}`,
@@ -123,8 +124,10 @@ function installFakeWorkerBin(binDir) {
 
   const claudeScript = [
     `#!${process.execPath}`,
+    'import fs from "node:fs";',
     "const args = process.argv.slice(2);",
     'if (args[0] === "auth" && args[1] === "status") { process.stdout.write(JSON.stringify({ loggedIn: true })); process.exit(0); }',
+    ...(workerPromptFile ? [`fs.writeFileSync(${JSON.stringify(workerPromptFile)}, JSON.stringify(args));`] : []),
     'process.stdout.write(JSON.stringify({ type: "result", result: "done", usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0 }) + "\\n");',
   ].join("\n");
   fs.writeFileSync(path.join(binDir, "claude"), claudeScript, { mode: 0o755 });
@@ -174,15 +177,88 @@ test("getFreeOrchestratorTools exposes read-only + orchestrator tools and never 
     for (const r of READ_TOOLS.map((t) => t.function.name)) {
       assert.ok(names.includes(r), `read tool ${r} must be exposed in mode ${mode}`);
     }
-    for (const o of ["delegate", "job_wait", "job_status", "job_diff", "job_discard", "job_test", "project_map"]) {
+    for (const o of ["delegate", "job_wait", "job_status", "job_diff", "project_map", ...(mode === "plan-only" ? [] : ["job_discard", "job_test"])]) {
       assert.ok(names.includes(o), `orchestrator tool ${o} must be exposed in mode ${mode}`);
     }
     if (mode === "plan-only") {
-      assert.ok(!names.includes("job_merge"), "job_merge must be omitted in plan-only mode");
+      for (const o of ["job_merge", "job_discard", "job_test"]) assert.ok(!names.includes(o), `${o} must be omitted in plan-only mode`);
     } else {
       assert.ok(names.includes("job_merge"), `job_merge must be included in ${mode} mode`);
     }
   }
+});
+
+test("profiles API persists edits per project and rejects invalid updates", async () => {
+  await withTempHome(async () => {
+    const first = tmp();
+    const second = tmp();
+    try {
+      initServer({ repo: first });
+      const initial = await callHandler("GET", "/api/profiles");
+      assert.equal(initial.status, 200);
+      assert.deepEqual(Object.values(initial.body.profiles).map(({ name }) => name), ["Atlas", "Leo", "Nova", "Mira", "Sage", "Pixel"]);
+      const saved = await callHandler("POST", "/api/profiles", { project: first, profiles: { review: { name: "Dara", memory: "Use the local fixtures." } } });
+      assert.equal(saved.status, 200);
+      assert.deepEqual(saved.body.profiles.review, { name: "Dara", instructions: "", memory: "Use the local fixtures." });
+      const invalid = await callHandler("POST", "/api/profiles", { project: first, profiles: { review: { name: " " } } });
+      assert.equal(invalid.status, 400);
+      initServer({ repo: second });
+      assert.deepEqual((await callHandler("GET", "/api/profiles")).body, initial.body);
+      initServer({ repo: first });
+      assert.deepEqual((await callHandler("GET", "/api/profiles")).body, saved.body);
+    } finally {
+      fs.rmSync(first, { recursive: true, force: true });
+      fs.rmSync(second, { recursive: true, force: true });
+    }
+  });
+});
+
+test("orchestrator hands completed output and diff to the named worker without changing permission mode", async () => {
+  await withTempHome(async (home) => {
+    const repo = initGitRepo();
+    const oldPath = process.env.PATH;
+    const bin = path.join(home, "bin");
+    const promptFile = path.join(home, "worker-prompt.json");
+    try {
+      installFakeWorkerBin(bin, promptFile);
+      process.env.PATH = `${bin}${path.delimiter}${oldPath}`;
+      const jobs = new Jobs(repo);
+      const parent = "same-chat";
+      const source = jobs.save({
+        id: "prior-job", parent, created: new Date().toISOString(), status: "done", write: true,
+        final: "Changed export value.", files: ["app.js"], profileName: "Leo", profileRole: "code",
+      });
+      fs.writeFileSync(jobs.file(source.id, "diff"), "+export const x = 2;\n");
+      saveProfiles(jobs.repo, { review: { name: "Dara", instructions: "Review the export.", memory: "Keep the public API stable." } });
+      const tools = createOrchestratorTools({ jobs, parent, permissionMode: "plan-only" });
+      const args = { agent: "claude", role: "review", task: "Review the previous change.", handoff_from: [source.id] };
+      const blocked = await tools.callTool("delegate", { ...args, write: true });
+      assert.equal(blocked.isError, true);
+      assert.match(blocked.text, /plan-only/);
+      const otherChat = createOrchestratorTools({ jobs, parent: "other-chat" });
+      assert.match((await otherChat.callTool("delegate", args)).text, /outside the active chat/);
+      jobs.save({ ...source, id: "running-job", status: "running" });
+      assert.match((await tools.callTool("delegate", { ...args, handoff_from: ["running-job"] })).text, /must be a completed job/);
+      const started = await tools.callTool("delegate", args);
+      assert.equal(started.isError, false, started.text);
+      const job = JSON.parse(started.text);
+      assert.equal(job.profileName, "Dara");
+      assert.equal(job.role, "review");
+      assert.deepEqual(job.handoffFrom, [source.id]);
+      assert.equal((await jobs.wait(job.id, 10)).status, "done");
+      const argv = JSON.parse(fs.readFileSync(promptFile, "utf8"));
+      const prompt = argv.find((arg) => arg.includes("Review the previous change."));
+      assert.match(prompt, /Dara.*review/);
+      assert.match(prompt, /Review the export\./);
+      assert.match(prompt, /Keep the public API stable\./);
+      assert.match(prompt, /Changed export value\./);
+      assert.match(prompt, /\+export const x = 2;/);
+      assert.equal(fs.readFileSync(path.join(repo, "app.js"), "utf8"), "export const x = 1;\n");
+    } finally {
+      process.env.PATH = oldPath;
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
 
 test("free orchestrator loop with stubbed chatFn: delegates job, waits, reviews diff, summarizes, blocks write tools, and keeps compact running history", async () => {
@@ -345,12 +421,15 @@ test("free orchestrator loop with stubbed chatFn: delegates job, waits, reviews 
 
       // Test Chats.send with agent="free" and verify compact running history across turns + chatEvents normalization
       const promptsSeen = [];
+      const guidesSeen = [];
+      saveProfiles(jobs.repo, { lead: { name: "Kaya", instructions: "Coordinate in task order.", memory: "Use the release checklist." }, quick: { name: "Elif" } });
       let turnCall = 0;
       const chats = new Chats(jobs, {
         chatFn: async ({ messages }) => {
           turnCall++;
           const userMsg = messages.find((m) => m.role === "user")?.content || "";
           promptsSeen.push(userMsg);
+          guidesSeen.push(messages.find((m) => m.role === "system")?.content || "");
           return {
             provider: "NVIDIA",
             model: "deepseek-ai/deepseek-v3.2",
@@ -373,6 +452,11 @@ test("free orchestrator loop with stubbed chatFn: delegates job, waits, reviews 
       assert.equal(after1.turns[0].reply, "First turn summary from free orchestrator.");
       assert.equal(after1.turns[0].modelUsed, "stub-free-model"); // the model actually used is recorded on the turn
       assert.equal(after1.turns[0].provider, "nvidia");
+      assert.match(guidesSeen[0], /Kaya.*lead/);
+      assert.match(guidesSeen[0], /Coordinate in task order\./);
+      assert.match(guidesSeen[0], /Use the release checklist\./);
+      assert.match(guidesSeen[0], /Elif.*role="quick"/);
+      assert.match(guidesSeen[0], /handoff_from/);
 
       // Second turn on the same chat should include compact running history
       chats.send({ id: c1.id, message: "Follow-up question", model: "free", force: "free" });
@@ -557,7 +641,7 @@ test("orchestrator fallback chain order (claude -> codex -> gemini -> free -> lo
       recordCooldown("codex", { text: "try again in 30m" });
       const p3 = pickOrchestrator(jobs.home, "opus", "high");
       assert.equal(p3.agent, "gemini");
-      assert.equal(p3.model, "argon");
+      assert.equal(p3.model, "neon");
       assert.equal(p3.from, "claude");
       const p3Sonnet = pickOrchestrator(jobs.home, "sonnet", "medium");
       assert.equal(p3Sonnet.agent, "gemini");
@@ -854,3 +938,146 @@ test("agy mcp add/remove argument building, syncGeminiMcp state, setup/uninstall
     }
   });
 });
+
+test("Full Auto chooses the actual lead; Full Permission expires and stays inside a turn", async () => {
+  await withTempHome(async () => {
+    const repo=initGitRepo();
+    try {
+      saveSettings({permissionMode:"ask", orchFallback:"off"});
+      const jobs=new Jobs(repo);
+      let child, args;
+      const chats=new Chats(jobs,{spawn(_cmd,argv){
+        args=argv;
+        child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough()});
+        return child;
+      }});
+      const send={message:"README yazım hatasını düzelt",model:"opus",effort:"high",force:"claude",fullAuto:true};
+      const c=chats.send({...send, fullPermission:true});
+      const first=c.turns[0];
+      assert.equal(first.model,"haiku");
+      assert.equal(first.effort,"low");
+      assert.equal(args[args.indexOf("--model")+1],"haiku");
+      assert.equal(loadSettings().permissionMode,"ask");
+      const config=()=>JSON.parse(fs.readFileSync(chats.f(c.id,"mcp.json"),"utf8")).mcpServers["tokenwise-studio"].env;
+      const env=config();
+      assert.equal(env.TOKENWISE_APPLY_SINCE,first.started);
+      assert.equal(env.TOKENWISE_PERMISSION,"auto-apply");
+      let merges=0;
+      const fake={home:jobs.home,get(id){return {id,created:id==="old"?"2000-01-01":first.started,parent:id==="other"?"another":c.id}},
+        merge(id){merges++;return {id,status:"merged"}}};
+      const tools=createOrchestratorTools({jobs:fake,parent:c.id,permissionMode:"auto-apply",applySince:first.started});
+      const merge=id=>tools.callTool("job_merge",{id});
+      try {
+        assert.equal((await merge("old")).isError,true);
+        assert.equal((await merge("other")).isError,true);
+        assert.equal((await merge("own")).isError,false);
+      } finally {child.emit("close",0)}
+      assert.equal((await merge("own")).isError,true);
+      const second=chats.send({...send,id:c.id,message:"Mimariyi yeniden tasarla"});
+      try {
+        assert.equal(second.turns[1].model,"opus");
+        assert.equal(second.turns[1].permissionMode,"ask");
+        assert.equal(config().TOKENWISE_APPLY_SINCE,undefined);
+        assert.equal((await merge("own")).isError,true);
+        assert.equal(merges,1);
+      } finally {child.emit("close",0)}
+      saveSettings({permissionMode:"plan-only"});
+      assert.throws(()=>chats.send({...send, fullPermission:true}),/plan-only/);
+      assert.throws(()=>chats.send({...send, fullPermission:"true"}),/boolean/);
+      await new Promise(resolve=>setTimeout(resolve,30));
+    } finally {fs.rmSync(repo,{recursive:true,force:true})}
+  });
+});
+
+test("Codex and Gemini pass one-turn scope and plan-only to their tool processes",async(t)=>{
+  const bin=tmp(), previous=process.env.TOKENWISE_AGY;
+  process.env.TOKENWISE_AGY=installFakeWorkerBin(bin).agyPath;
+  t.after(()=>{
+    if(previous===undefined) delete process.env.TOKENWISE_AGY;
+    else process.env.TOKENWISE_AGY=previous;
+    fs.rmSync(bin,{recursive:true,force:true});
+  });
+  const {codexCommand}=await import("../src/orchestrator.js");
+  const scope={repo:process.cwd(),chatId:"mode-test",effort:"medium",prompt:"test",permissionMode:"auto-apply",applySince:"2026-12-13T01:02:03.004Z"};
+  for(const thread of [null,"thread-123456"]) {
+    const config=codexCommand({...scope,model:"sol",thread}).args.find(arg=>arg.startsWith("mcp_servers.tokenwise_studio.env="));
+    assert.ok(config.includes('TOKENWISE_PERMISSION="auto-apply"'));
+    assert.ok(config.includes('TOKENWISE_APPLY_SINCE="'+scope.applySince+'"'));
+  }
+  const plan={...scope,permissionMode:"plan-only",applySince:null};
+  assert.ok(codexCommand({...plan,model:"sol"}).args.some(arg=>arg.includes('TOKENWISE_PERMISSION="plan-only"')));
+  assert.equal(geminiCommand(plan).env.TOKENWISE_PERMISSION,"plan-only");
+  assert.equal(geminiCommand(scope).env.TOKENWISE_APPLY_SINCE,scope.applySince);
+});
+
+test("Full Auto grants guarded merges only in the active automatic turn", async () => withTempHome(async () => {
+  const repo = initGitRepo();
+  try {
+    saveSettings({permissionMode:"full-auto",orchFallback:"off"});
+    const jobs = new Jobs(repo);
+    let child;
+    const chats = new Chats(jobs,{spawn(){
+      child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough()});
+      return child;
+    }});
+    for(const fullAuto of [false,true]) {
+      const c=chats.send({message:"Change title",model:"opus",effort:"medium",force:"claude",fullAuto});
+      try {
+        const turn=c.turns[0];
+        assert.equal(turn.permissionMode,fullAuto?"auto-apply":"ask");
+        let guarded;
+        const fake={home:jobs.home,get:id=>({id,parent:c.id,created:turn.started}),
+          merge(id,files,opts){guarded=opts.guarded;return {id,status:"merged"}}};
+        const tools=createOrchestratorTools({jobs:fake,parent:c.id,permissionMode:turn.permissionMode,applySince:fullAuto?turn.started:null});
+        assert.equal((await tools.callTool("job_merge",{id:"routine"})).isError,!fullAuto);
+        assert.equal(guarded,fullAuto?true:undefined);
+        if(fullAuto){
+          saveSettings({permissionMode:"ask"});
+          assert.equal((await tools.callTool("job_merge",{id:"routine"})).isError,true);
+        }
+      } finally {child.emit("close",0)}
+    }
+    await new Promise(resolve=>setTimeout(resolve,30));
+  } finally {fs.rmSync(repo,{recursive:true,force:true});}
+}));
+
+test("project worker selection survives profile edits and blocks disabled roles", async () => withTempHome(async () => {
+  const {saveProfiles,loadProfiles,leadProfileGuide} = await import("../src/profiles.js");
+  const repo=initGitRepo(),other=initGitRepo();
+  try {
+    saveProfiles(repo,{code:{enabled:false}});
+    saveProfiles(repo,{code:{name:"Worker A"}});
+    assert.equal(loadProfiles(repo).code.enabled,false);
+    assert.notEqual(loadProfiles(other).code.enabled,false);
+    assert.doesNotMatch(leadProfileGuide(loadProfiles(repo)),/Worker A/);
+    assert.throws(()=>new Jobs(repo).start({role:"code",agent:"codex",task:"test"}),/disabled/);
+    assert.throws(()=>saveProfiles(repo,{lead:{enabled:false}}));
+  } finally { for(const p of [repo,other]) fs.rmSync(p,{recursive:true,force:true}); }
+}));
+
+test("Review cannot auto-apply, even with Full Auto on, or unlock a read-only project", async () => withTempHome(async () => {
+  const repo=initGitRepo();
+  try {
+    let child;
+    const chats=new Chats(new Jobs(repo),{spawn(){
+      child=Object.assign(new EventEmitter(),{stdout:new PassThrough(),stderr:new PassThrough()});
+      return child;
+    }});
+    for(const [base,choice,effective] of [["full-auto","ask","ask"],["full-auto","plan-only","plan-only"],["plan-only","ask","plan-only"]]){
+      saveSettings({permissionMode:base,orchFallback:"off"});
+      const request={message:"Explain title",model:"opus",force:"claude",fullAuto:true,permissionMode:choice};
+      assert.throws(()=>chats.send({...request,fullPermission:true}));
+      const c=chats.send(request);
+      try {
+        const turn=c.turns[0];
+        assert.equal(turn.requestedMode,choice);
+        assert.equal(turn.permissionMode,effective);
+        assert.ok(!turn.guardedApply);
+        const env=JSON.parse(fs.readFileSync(chats.f(c.id,"mcp.json"),"utf8")).mcpServers["tokenwise-studio"].env;
+        assert.equal(env.TOKENWISE_PERMISSION,effective);
+        assert.equal(env.TOKENWISE_APPLY_SINCE,undefined);
+      } finally {child.emit("close",0)}
+    }
+    await new Promise(resolve=>setTimeout(resolve,30));
+  } finally {fs.rmSync(repo,{recursive:true,force:true})}
+}));

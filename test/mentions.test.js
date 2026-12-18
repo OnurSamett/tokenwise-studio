@@ -55,6 +55,8 @@ test("parseMentions finds known tokens, reports unknown ones, ignores emails and
   assert.deepEqual(parseMentions("mail me at a@sol.com, install @types/node"), { names: [], unknown: [] });
   assert.deepEqual(parseMentions("use @gpt9 please"), { names: [], unknown: ["gpt9"] });
   assert.deepEqual(parseMentions(""), { names: [], unknown: [] });
+  assert.deepEqual(parseMentions("@argon and @neon"), { names: ["neon"], unknown: [] });
+  assert.deepEqual(normalizeMentions(["argon", "neon"]), ["neon"]);
 });
 
 test("normalizeMentions accepts only known names, strips @, dedupes and caps the count", () => {

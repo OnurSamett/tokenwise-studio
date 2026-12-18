@@ -395,10 +395,15 @@ export function agentLabel(agent, model) {
   // Same naming as the UI: model families ("gpt-6.1-terra" -> "Terra", "claude-haiku-5-5" -> "Haiku");
   // free models keep their own name, tidied ("nvidia:deepseek-ai/deepseek-v4.1-flash" -> "Deepseek V4.1 Flash").
   const raw = String(model || "");
-  const fam = agent !== "free" && raw.match(/(luna|terra|sol|astra|haiku|sonnet|opus|flash|argon|hydrogen|pro)/i);
+  const fam = agent !== "free" && raw.match(/(luna|terra|sol|astra|haiku|sonnet|opus|flash|argon|hydrogen|neon|carbon|pro)/i);
   const m = fam ? cap(fam[1].toLowerCase()) : agent === "local" ? raw
     : raw.split("/").pop().split(":").pop().split("-").filter(Boolean).map((w) => cap(w)).join(" ");
   return m && m !== "Auto" ? `${a} ${m}` : a;
+}
+
+export function jobReadyForReview(j, fileCount = j.files?.length) {
+  return j.status === "done" && j.write && !!j.diffStat && j.diffStat !== "(no changes)"
+    && !j.diffStat.startsWith("diff failed") && fileCount !== 0;
 }
 
 /** What to say when a direct job (no parent chat) ends; null for nothing. fileCount may be undefined. */
@@ -408,10 +413,7 @@ export function jobNotice(j, fileCount, opts = {}) {
   const who = agentLabel(j.agent, j.model), title = j.title || t("notify.jobFallback", {}, lang);
   if (j.status === "failed") return { kind: "jobFailed", title: t("notify.workerFailed", {}, lang), message: `${who}: ${title}` };
   if (j.status !== "done") return null; // moved, discarded, running
-  if (j.write) {
-    if (!j.diffStat || j.diffStat === "(no changes)" || j.diffStat.startsWith("diff failed") || fileCount === 0) {
-      return { kind: "jobDone", title: t("notify.workerFinished", {}, lang), message: `${who}: ${title}` };
-    }
+  if (jobReadyForReview(j, fileCount)) {
     const files = typeof fileCount === "number" ? ` · ${tp("notify.filesChanged", fileCount, {}, lang)}` : "";
     return { kind: "review", title: t("notify.readyForReview", {}, lang), message: t("notify.workerFinishedMsg", { who, title, files }, lang) };
   }

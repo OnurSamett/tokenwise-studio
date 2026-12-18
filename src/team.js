@@ -97,7 +97,7 @@ function normalize(input) {
       if (typeof src.model !== "string" || !MODEL.test(src.model)) throw new Error(`role '${r}': invalid model`);
       if (src.agent === "free" && src.model !== "auto" && !FREE_MODEL.test(src.model)) throw new Error(`role '${r}': free model must be 'auto' or provider:model (nvidia|openrouter|groq|mistral|custom)`);
       if (/astra/i.test(src.model) && !allow.astra) throw new Error(`role '${r}': astra models need allow.astra`);
-      out.model = src.model;
+      out.model = src.agent === "gemini" && src.model === "argon" ? "neon" : src.model; // Neon replaced Argon
     }
     if (src.effort !== undefined) {
       if (!EFFORTS.includes(src.effort)) throw new Error(`role '${r}': effort must be one of ${EFFORTS.join(", ")}`);
@@ -157,7 +157,7 @@ export function geminiFamilies() {
     }
     if (fams.size) return [...fams];
   } catch {}
-  return ["hydrogen", "argon"];
+  return ["hydrogen", "neon"];
 }
 
 /** What the UI can offer. Never throws. */
@@ -182,7 +182,7 @@ export function teamOptions(freeModels = [], { home = null, orchestratorAgent = 
     agents: {
       codex: { ready: ready("codex") && !settings.freeMode, cooldown: cdOf("codex"), models: ["luna", "terra", "sol", "astra"], labels: fam("codex"), unsupportedRoles: [] },
       claude: { ready: ready("claude") && !settings.freeMode, cooldown: cdOf("claude"), pacing: !!pacing?.active, models: ["haiku", "sonnet", "opus"], labels: fam("claude"), unsupportedRoles: [] },
-      gemini: { ready: ready("gemini") && !settings.freeMode, cooldown: cdOf("gemini"), models: skipModelProbe ? ["hydrogen", "argon"] : geminiFamilies(), labels: fam("gemini"), unsupportedRoles: [] },
+      gemini: { ready: ready("gemini") && !settings.freeMode, cooldown: cdOf("gemini"), models: skipModelProbe ? ["hydrogen", "neon"] : geminiFamilies(), labels: fam("gemini"), unsupportedRoles: [] },
       cursor: { ready: ready("cursor") && !settings.freeMode, cooldown: cdOf("cursor"), models: ["auto"], labels: {}, unsupportedRoles: ["research"] },
       free: { ready: providers.length > 0, cooldown: cdOf("free"), models: ["auto", ...freeIds], labels: Object.fromEntries(freeIds.map((id) => [id, describe("free", id)?.label || id.slice(id.indexOf(":") + 1)])), providers, optIn: Boolean(settings.allowFree || settings.freeMode), unsupportedRoles: ["research"] },
     },

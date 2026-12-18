@@ -131,12 +131,12 @@ export function fuzzyMatch(query, text, keywords = "") {
 
 /**
  * Filter and rank palette items by fuzzy match score.
- * Each item should have `{ label, keywords?, group?, priority? }`.
+ * Each item should have `{ label, keywords?, group?, priority?, quiet? }`; `quiet` items appear only once something is typed.
  */
 export function filterPaletteItems(query, items = []) {
   const q = String(query || "").trim();
   if (!q) {
-    return items.map((item) => ({ item, score: 0, indices: [] }));
+    return items.filter((item) => !item.quiet).map((item) => ({ item, score: 0, indices: [] }));
   }
 
   const hits = [];
@@ -161,3 +161,8 @@ export function formatShortcut(keys, isMac = true) {
     return k;
   });
 }
+
+/** What used to be a button on the main screen and must stay reachable from the palette (test/palette.test.js). */
+export const PALETTE_ACTIONS = ["newTask", "newFolder", "openFolder", "activity", "tasks", "workflows", "compare", "room", "localTeam", "direct", "team", "permission", "model", "settings", "ws", "sidebar", "tests", "theme", "lang", "keys"];
+/** Screens that moved into Settings; the palette lists every option there. */
+export const PALETTE_SETTINGS = ["connections", "apis", "modelGuide", "usage", "planUsage", "team", "instructions", "memory", "permissionMode", "fastMode", "freeMode", "defaultModel"];

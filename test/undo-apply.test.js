@@ -275,3 +275,23 @@ test("MCP server exposes no undo tool (user-only)", () => {
   assert.ok(tools.includes("job_merge"));
   assert.equal(tools.some((t) => /undo/i.test(t)), false);
 });
+
+test("Full Auto stages routine work but leaves critical patches intact for manual review", () => withTempHome(() => {
+  const {repo} = initRepo();
+  try {
+    const jobs = new Jobs(repo);
+    makeWriteJob(repo, jobs, "ordinary", cwd => fs.writeFileSync(path.join(cwd,"hello.txt"),"Hello"));
+    assert.equal(jobs.merge("ordinary",null,{guarded:true}).status,"merged");
+    for (const [id, mutate] of [
+      ["config", cwd => fs.writeFileSync(path.join(cwd,".env.production"),"EXAMPLE=value")],
+      ["deletion", cwd => fs.unlinkSync(path.join(cwd,"a.txt"))],
+      ["script", cwd => fs.writeFileSync(path.join(cwd,"package.json"),"{}")],
+    ]) {
+      makeWriteJob(repo,jobs,id,mutate);
+      assert.throws(()=>jobs.merge(id,null,{guarded:true}), /Manual review/);
+      assert.equal(jobs.get(id).status,"done");
+    }
+    assert.equal(jobs.merge("script").status,"merged");
+    assert.ok(fs.existsSync(path.join(repo,"a.txt")));
+  } finally { fs.rmSync(repo,{recursive:true,force:true}); }
+}));

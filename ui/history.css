@@ -1,0 +1,12 @@
+.tw-history {display:flex;align-items:center;gap:6px;margin:4px 0}
+.tw-history button {background:none;border:0;border-radius:8px;color:var(--dim);padding:5px 8px;font:inherit;font-size:var(--fs-sm)}
+.tw-history button:hover {background:var(--s2);color:var(--text)}
+.tw-history button:first-child::before {content:"⑂";margin-right:6px}
+.tw-history button+button::before {content:"↶";margin-right:6px}
+.tw-restore {width:min(440px,92vw);padding:22px;border:1px solid var(--line2);border-radius:20px;background:var(--s1);color:var(--text);box-shadow:var(--sh-2)}
+.tw-restore::backdrop {background:#07080d75}
+.tw-restore h3 {margin:0;font-size:var(--fs-title)}
+.tw-restore p {color:var(--muted);line-height:1.5}
+.tw-restore ul {background:var(--bg);padding:12px;border-radius:12px;list-style:none;max-height:38vh;overflow:auto;font:var(--fs-sm)/1.8 var(--mono);overflow-wrap:anywhere}
+.tw-restore :is(.conflict,[role=alert],.danger) {color:var(--bad)}
+.tw-restore footer {display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}

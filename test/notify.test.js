@@ -20,6 +20,11 @@ import {
   LIMIT_UNKNOWN_WINDOW_MS,
   nativeNotifier,
   notify,
+  jobNotice,
+  turnNotice,
+  prNotice,
+  pendingBrowserNotices,
+  saveSettings,
   resetNotifyState,
   flushNotifications,
   shouldNotifyLimit,
@@ -219,6 +224,45 @@ test("routine model handoffs stay in chat without duplicate desktop alerts", () 
   resetNotifyState();
 });
 
+test("desktop notices default to failures and work ready for review", () => {
+  resetNotifyState();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tw-levels-home-"));
+  let now = 1_700_000_000_000;
+  const mk = (level) => ({ platform: "linux", home, now: () => now, schedule: false, settings: { notifications: true, notifyLevel: level, notifyFocusDnd: false, language: "en" } });
+  const deps = mk("important");
+  const read = jobNotice({ status: "done", agent: "codex" }, undefined, deps);
+  const unchanged = jobNotice({ status: "done", write: true, diffStat: "(no changes)", files: [] }, 0, deps);
+  const changed = jobNotice({ status: "done", write: true, diffStat: "src/a.js | 2 +-", files: ["src/a.js"] }, 1, deps);
+  const failed = jobNotice({ status: "failed", agent: "codex" }, undefined, deps);
+  const pr = { ...prNotice({ branch: "fix", prUrl: "https://example.com/pull/1" }, deps), kind: "pr" };
+  const complete = { ...turnNotice({}, deps), durationMs: 5_000 };
+  const flush = (d) => { now += 60_000; flushNotifications({ ...d, now: () => now }); };
+  const count = () => pendingBrowserNotices(undefined, { home }).length;
+
+  try {
+    assert.equal(changed.kind, "review");
+    for (const notice of [read, unchanged, complete, pr]) assert.equal(notify(notice, deps), false);
+    flush(deps);
+    assert.equal(count(), 0, "routine notices stay out of the desktop at the default level");
+    const important = [changed, failed, turnNotice({ readyJobs: 1 }, deps), turnNotice({ failed: true }, deps)];
+    for (const [i, notice] of important.entries()) {
+      assert.equal(notify({ ...notice, key: `imp:${i}` }, deps), true);
+      assert.equal(notify({ ...notice, key: `off:${i}` }, { ...deps, settings: { ...deps.settings, notifications: false } }), false);
+    }
+    flush(deps);
+    assert.ok(count() >= 1, "important notices are delivered");
+    const before = count();
+
+    const all = mk("all");
+    for (const [i, notice] of [read, unchanged, complete, pr].entries()) assert.equal(notify({ ...notice, key: `all:${i}` }, all), true);
+    flush(all);
+    assert.ok(count() > before, "level 'all' delivers routine notices too");
+  } finally {
+    resetNotifyState();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("grep check: no osascript or Script Editor in notification / orchestrator / UI code", () => {
   for (const rel of ["src/notify.js", "src/appbundle.js", "src/orchestrator.js", "src/jobs.js", "src/ui.js"]) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -270,6 +314,13 @@ test("limit notification formatting (EN/TR) and deduplication in notified.json a
     const flushAt = (t) => flushNotifications({ ...baseDeps, now: t + 60_000 });
 
     // First limit hit sends notification and persists ~/.tokenwise-studio/notified.json
+    // With notifications off nothing is delivered, and the window is still recorded (the bell list has it).
+    const quietHome = fs.mkdtempSync(path.join(os.tmpdir(), "tw-quiet-home-"));
+    assert.equal(notifyLimitHandoff({ provider: "claude", resetsAt }, { ...baseDeps, home: quietHome, settings: { notifications: false, language: "en" }, now }), false);
+    assert.equal(shouldNotifyLimit("claude", { now, home: quietHome }), false);
+    fs.rmSync(quietHome, { recursive: true, force: true });
+    resetNotifyState();
+    assert.equal(shouldNotifyLimit("claude", { now, home: tmpHome }), true);
     assert.equal(notifyLimitHandoff({ provider: "claude", resetsAt, subtitle: "Chat 1" }, { ...baseDeps, now }), true);
     assert.equal(sentCalls.length, 0, "not instant: waits for the coalescing window");
     flushAt(now);
@@ -365,6 +416,7 @@ test("Chats.send deduplicates limit notifications across chats while Claude is c
   };
 
   try {
+    saveSettings({ notifyLevel: "all", notifyFocusDnd: false });
     const jobs = new Jobs(repo);
     const chats = new Chats(jobs, { spawn: fakeSpawn() });
     const c1 = chats.send({ message: "first chat", model: "opus", effort: "medium" });

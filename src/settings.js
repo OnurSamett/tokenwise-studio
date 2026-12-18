@@ -6,8 +6,8 @@ import path from "node:path";
 
 export const WORKER_AGENTS = ["codex", "gemini", "claude", "free", "local"];
 export const ORCH_AGENTS = ["claude", "codex", "gemini", "free", "local"];
-export const PERMISSION_MODES = ["ask", "auto-apply", "plan-only"];
-export const ORCH_MODELS = ["opus", "sonnet", "haiku", "sol", "terra", "luna", "hydrogen", "argon", "free", "local"];
+export const PERMISSION_MODES = ["ask", "full-auto", "auto-apply", "plan-only"];
+export const ORCH_MODELS = ["opus", "sonnet", "haiku", "sol", "terra", "luna", "hydrogen", "neon", "free", "local"];
 export const EFFORTS = ["low", "medium", "high", "xhigh"];
 export const ORCH_FALLBACK_MODES = ["auto", "ask", "off"];
 export const LANGUAGES = ["auto", "en", "tr", "es", "de", "fr"];
@@ -24,6 +24,13 @@ export const DEFAULTS = Object.freeze({
   orchFallbackOrder: [...ORCH_AGENTS], // claude -> codex -> gemini -> free -> local
   allowGeminiOrchestrator: true, // adds tokenwise to Antigravity's global MCP settings (on by default)
   freeMode: false, // Free mode — no plan usage: orchestrator & all workers forced to free/local
+  selfReview: false,
+  autoContinue: true,
+  autoAstra: false,
+  modelAdvice: true,
+  autoModel: true, // Auto picks the model and effort for each task; choosing a specific model turns it off
+  smartBudget: false,
+  smartThreshold: 80,
   limitThreshold: 90,
   saveClaudeForPlanning: true, // keep Claude for planning and steer workers away once Claude passes pacingThreshold
   pacingThreshold: 70, // 50–89%, below limitThreshold
@@ -61,6 +68,13 @@ const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const settingsFile = () => path.join(os.homedir(), ".tokenwise-studio", "settings.json");
 
 export const VALIDATORS = {
+  selfReview: v => typeof v === "boolean" || "selfReview must be boolean",
+  autoContinue: (v) => typeof v === "boolean" || "autoContinue must be true or false",
+  autoAstra: v=>typeof v==="boolean" || "autoAstra must be boolean",
+  modelAdvice: v=>typeof v==="boolean" || "modelAdvice must be boolean",
+  autoModel: (v) => typeof v === "boolean" || "autoModel must be true or false",
+  smartBudget: v=>typeof v==="boolean" || "smartBudget must be boolean",
+  smartThreshold: v=>(Number.isInteger(v) && v>=50 && v<=100) || "Choose a threshold from 50 to 100",
   language: (v) => LANGUAGES.includes(v) || `language must be one of ${LANGUAGES.join(", ")}`,
   permissionMode: (v) => PERMISSION_MODES.includes(v) || `permissionMode must be one of ${PERMISSION_MODES.join(", ")}`,
   defaultModel: (v) => ORCH_MODELS.includes(v) || `defaultModel must be one of ${ORCH_MODELS.join(", ")}`,
@@ -122,6 +136,7 @@ function loadStored() {
   try {
     const raw = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
     if (!isObj(raw)) return out;
+    if (raw.defaultModel === "argon") raw.defaultModel = "neon"; // Neon replaced Argon
     for (const k of Object.keys(DEFAULTS)) {
       if (k in raw && VALIDATORS[k](raw[k]) === true) {
         out[k] = Array.isArray(raw[k]) ? [...raw[k]] : raw[k];
@@ -145,6 +160,10 @@ function applyEnv(base) {
     fallbackOrder: [...base.fallbackOrder],
   };
   const envLocked = {};
+  if (process.env.TOKENWISE_PERMISSION === "plan-only") {
+    settings.permissionMode = "plan-only";
+    envLocked.permissionMode = true;
+  }
 
   const orchEnv = process.env.TOKENWISE_ORCH_FALLBACK;
   if (orchEnv === "0" || orchEnv === "1") {

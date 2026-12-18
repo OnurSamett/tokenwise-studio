@@ -379,7 +379,7 @@ export async function runFreeOrchestrator({
   model = "auto",
   guide = "",
   prompt = "",
-  permissionMode = null,
+  permissionMode = null, applySince = null,
   emit = out,
   onUsage = null,
   chatFn = null,
@@ -389,7 +389,7 @@ export async function runFreeOrchestrator({
   const root = fs.realpathSync(repo || jobs?.repo || process.cwd());
   const effPerm = permissionMode || loadSettings().permissionMode;
   const tools = getFreeOrchestratorTools(effPerm);
-  const mcp = createOrchestratorTools({ jobs, parent: chatId, permissionMode: effPerm });
+  const mcp = createOrchestratorTools({ jobs, parent: chatId, permissionMode: effPerm, applySince });
 
   const sysContent = guide || "You are the orchestrating agent in tokenwise studio.";
   const messages = [

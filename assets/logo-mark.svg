@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="tokenwise studio mark">
+  <defs>
+    <clipPath id="cloud-clip">
+      <path d="M23.19 55.81 A21 21 0 0 1 50.09 32.9 A5 5 0 0 0 54.65 32.02 A23 23 0 0 1 92 49.81 A5 5 0 0 0 94.11 53.85 A21 21 0 0 1 81.05 91.98 A5 5 0 0 0 77.15 93.59 A26 26 0 0 1 39.67 94.44 A5 5 0 0 0 36.32 92.99 A20 20 0 0 1 21.99 59.79 A5 5 0 0 0 23.19 55.81 Z"/>
+    </clipPath>
+    <radialGradient id="cloud" gradientUnits="userSpaceOnUse" cx="38" cy="96" fx="34" fy="99" r="76">
+      <stop offset="0" stop-color="#50eac4"/>
+      <stop offset=".2" stop-color="#35c4d2"/>
+      <stop offset=".38" stop-color="#3e82f0"/>
+      <stop offset=".7" stop-color="#5e66f4"/>
+      <stop offset="1" stop-color="#7468f6"/>
+    </radialGradient>
+    <radialGradient id="cloud-glow">
+      <stop offset="0" stop-color="#d2fff3" stop-opacity=".48"/>
+      <stop offset=".55" stop-color="#60ecd0" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#60ecd0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cloud-hi">
+      <stop offset="0" stop-color="#e8eeff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#e8eeff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(60 60) scale(1.24) translate(-60 -64.5)">
+    <path d="M23.19 55.81 A21 21 0 0 1 50.09 32.9 A5 5 0 0 0 54.65 32.02 A23 23 0 0 1 92 49.81 A5 5 0 0 0 94.11 53.85 A21 21 0 0 1 81.05 91.98 A5 5 0 0 0 77.15 93.59 A26 26 0 0 1 39.67 94.44 A5 5 0 0 0 36.32 92.99 A20 20 0 0 1 21.99 59.79 A5 5 0 0 0 23.19 55.81 Z" fill="url(#cloud)"/>
+    <g clip-path="url(#cloud-clip)">
+      <ellipse cx="45" cy="87" rx="22" ry="13" fill="url(#cloud-glow)"/>
+      <ellipse cx="58" cy="40" rx="24" ry="10" fill="url(#cloud-hi)"/>
+    </g>
+    <g transform="rotate(-2 60 59.5)">
+      <rect x="42.8" y="48.5" width="10.4" height="22" rx="5.2" fill="#ffffff"/>
+      <rect x="66.8" y="48.7" width="10.2" height="21.6" rx="5.1" fill="#ffffff"/>
+    </g>
+  </g>
+</svg>

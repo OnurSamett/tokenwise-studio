@@ -5,18 +5,22 @@ import { spawn } from "./process.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadTeam, teamGuide, normalizeTeamOverride, overrideGuide } from "./team.js";
+import { geminiFamilies, loadTeam, teamGuide, normalizeTeamOverride, overrideGuide } from "./team.js";
+import { leadProfileGuide, loadProfiles } from "./profiles.js";
 import { normalizeMentions, mentionInfo, mentionGuide } from "../ui/mentions.js";
 import { RATE_LIMIT, available, nearLimit, claudePacing, recordProviderCooldown, clearCooldown, getCooldown, formatHHMM } from "./fallback.js";
 import { limitResetTime } from "./cooldowns.js";
 import { limits } from "./limits.js";
-import { resolve, textOf } from "./workers.js";
+import { resolve, textOf, workerEnv, hasAstra } from "./workers.js";
+import { claudeMemoryGuide } from "./instructions.js";
 import { findAgy, agySlug } from "./antigravity.js";
 import { freeProviders } from "./freechat.js";
 import { runFreeOrchestrator } from "./freeagent.js";
 import { doctor } from "./doctor.js";
 import { recordGeminiRun } from "./gemini-usage.js";
-import { notify, turnNotice, handoffNotice, notifyLimitHandoff } from "./notify.js";
+import { notify, turnNotice, handoffNotice, notifyLimitHandoff, jobReadyForReview } from "./notify.js";
+import { memoryGuide } from "./project-memory.js";
+import { automaticRoute } from "../ui/auto-route.js";
 import { ORCH_AGENTS, loadSettings } from "./settings.js";
 import { loadInstructions, instructionsGuide } from "./instructions.js";
 import { budgetDecision, turnTotal, writeBudgetState, fmtTokens } from "./budget.js";
@@ -37,14 +41,31 @@ const ALLOWED = [...TOOLS, "Read", "Glob", "Grep",
   "Bash(python3:*)", "Bash(pytest:*)", "Bash(npm test:*)", "Bash(npm run:*)", "Bash(node:*)",
   "Bash(go test:*)", "Bash(cargo test:*)"];
 
+// Plan-only leads never run project code and have no shell at all (a user-level allow rule or a git textconv/pager
+// would get past any per-command rule): only reads and the MCP tools that change nothing. job_test runs project code
+// and job_merge/job_discard change state, so they are out too.
+const PLAN_ONLY_MCP = ["delegate", "job_wait", "job_status", "job_diff", "project_map"].map((t) => `mcp__tokenwise-studio__${t}`);
+export const PLAN_ONLY_ALLOWED = [...PLAN_ONLY_MCP, "Read", "Glob", "Grep"];
+/** Tools the Claude lead may use for a permission mode. */
+export function leadAllowedTools(permissionMode) {
+  return permissionMode === "plan-only" ? PLAN_ONLY_ALLOWED : ALLOWED;
+}
+export function leadDisallowedTools(permissionMode) {
+  return ["Edit", "Write", "MultiEdit", "NotebookEdit", ...(permissionMode === "plan-only" ? ["Bash"] : [])];
+}
+
 /** Orchestrator guide for a permission mode, plus only the state-relevant optional sections. */
-export function buildGuide(permissionMode = "ask", { instructions = null, turnBudget = 0, isGit = true, pacing = null, allowFree = false, freeMode = null, projectMap = null, shootout = false, mentions = [], robloxPlaytest = null, delegationFirst = false, research = null, team = null } = {}) {
+export function buildGuide(permissionMode = "ask", { instructions = null, turnBudget = 0, isGit = true, pacing = null, allowFree = false, freeMode = null, projectMap = null, shootout = false, mentions = [], robloxPlaytest = null, autoContinue = true, delegationFirst = false, research = null, team = null, profiles = null } = {}) {
   const isFreeMode = freeMode === null ? Boolean(loadSettings().freeMode) : Boolean(freeMode);
   const playtestEnabled = Boolean(robloxPlaytest?.enabled) && Boolean(robloxPlaytest?.rojo) && robloxPlaytest?.studioMcpFound !== false;
   const hasResearch = !isFreeMode && (research !== null && research !== undefined
     ? Boolean(research)
     : (team?.roles ? Boolean(team.roles.research) : true));
   const parts = [baseGuide(permissionMode, { isFreeMode, hasResearch })];
+
+  if (autoContinue) parts.push(
+    "ROUTINE DECISIONS: Follow project defaults for reversible choices. Proceed through verification. Ask only for blockers, risks or required approvals."
+  );
 
   if (isFreeMode) {
     parts.push("FREE MODE IS ON (no plan usage): only free and local workers are allowed (agent=\"free\" with model=\"auto\" or nvidia:<id>, or agent=\"local\"). Do NOT delegate to claude, codex, gemini, or cursor — those delegations will be refused. Free/local workers cannot run commands, tests, builds, or installs; use job_test to verify write jobs.");
@@ -77,20 +98,22 @@ export function buildGuide(permissionMode = "ask", { instructions = null, turnBu
   if (mg) parts.push(mg);
   const ig = instructionsGuide(instructions);
   if (ig) parts.push(ig);
+  if (profiles) parts.push(leadProfileGuide(profiles));
+  parts.push("HANDOFF: to pass a finished job to a new worker, delegate with handoff_from=[job id] (wait for it first); it gets the result/diff copy, nothing is applied.");
   return parts.join("\n\n");
 }
 
 function baseGuide(permissionMode, { isFreeMode = false, hasResearch = true } = {}) {
   const isPlanOnly = permissionMode === "plan-only";
   const permRule = isPlanOnly
-    ? "- PLAN-ONLY MODE IS ACTIVE: plan, investigate, answer only. Do NOT edit files, pass write=true to delegate (rejected), or call job_merge; only write=false delegation is allowed."
+    ? "- PLAN-ONLY MODE IS ACTIVE: answer the question directly. Plan only if requested. Do NOT edit files, pass write=true to delegate (rejected), or call job_merge; only write=false delegation is allowed."
     : permissionMode === "auto-apply"
       ? "- Auto-apply: after reviewing job_diff, call job_merge yourself when the changes look good (staged, not committed); job_discard bad work and report what you merged."
       : "- Ask mode: user applies diffs in the UI. Do NOT call job_merge unless the user explicitly asks to apply/merge; job_discard bad work and report ready jobs.";
 
   const agentsLine = isFreeMode
     ? "- delegate(agent, model, effort, task, write, role): use agent=\"free\" (model=\"auto\" or \"nvidia:<id>\", never bare alias) or agent=\"local\"."
-    : "- delegate(agent, model, effort, task, write, role): codex (sol default, terra simple), claude (haiku search/summaries, sonnet routine code), gemini (hydrogen routine, argon hard), cursor (auto), free (model=\"auto\" or \"nvidia:<id>\", never bare alias; opt-in), local (Ollama). Spread work across plans; low-quota plans auto-fallback (mention moves). Free/local cannot run commands/tests/builds/installs (use job_test or codex/claude/gemini).";
+    : "- delegate(agent, model, effort, task, write, role): codex (sol default, terra simple), claude (haiku search/summaries, sonnet routine code), gemini (hydrogen routine, neon hard), cursor (auto), free (model=\"auto\" or \"nvidia:<id>\", never bare alias; opt-in), local (Ollama). Spread work across plans; low-quota plans auto-fallback (mention moves). Free/local cannot run commands/tests/builds/installs (use job_test or codex/claude/gemini).";
 
   const researchLine = hasResearch
     ? "\n- Web research: for current web info, use write=false, role=\"research\" on claude/gemini/codex (not free/local); require inline [1] citations + Sources of http/https URLs actually opened, and keep them in your reply."
@@ -100,7 +123,7 @@ function baseGuide(permissionMode, { isFreeMode = false, hasResearch = true } = 
     ? ""
     : "\n- write=true: review every job_diff (flag unrelated/generated/cache/build files) and verify with job_test(id). Images role -> codex (write=true, png/jpg/webp; shown inline, don't paste path).";
 
-  return `ORCHESTRATOR ROLE: Plan, delegate, review, integrate — never edit files or do routine repo exploration, long reads, or tests yourself.
+  return `ORCHESTRATOR ROLE: Plan, delegate, review, integrate — never edit files or do routine repo exploration, long reads, or tests yourself; delegate even small searches/edits (Terra simple, Sol harder).
 ABSOLUTE RULES:
 - Every code change (even tiny) goes to a worker (write=true, git worktree from HEAD) so it is reviewed before landing. If a worker is unavailable/rejects, try another permitted worker; never silently take over implementation (if none available, explain and ask user).
 - Respect permissions, explicit model picks, and safety refusals (never retry a refusal to evade it).
@@ -118,7 +141,8 @@ ENV & REPLY: Project root cwd (no cd, &&, pipes, redirects); shell limited to re
 const CODEX_NOTE = "Your delegation tools are on the tokenwise_studio MCP server. You run read-only: do not try to edit files yourself, delegate every change.";
 const GEMINI_NOTE = (chatId) => `Your delegation tools are on the tokenwise-studio MCP server. Current chat_id is "${chatId}" (pass chat_id: "${chatId}" when calling delegate if needed). You run read-only in plan mode: do not try to edit files yourself, delegate every change.`;
 const CODEX_MODEL = { opus: "sol", sonnet: "sol", haiku: "terra", sol: "sol", terra: "terra", luna: "luna", astra: "astra", hydrogen: "terra", argon: "sol", free: "sol", local: "sol" };
-const GEMINI_MODEL = { opus: "argon", sonnet: "hydrogen", haiku: "hydrogen", sol: "argon", terra: "hydrogen", luna: "hydrogen", astra: "argon", hydrogen: "hydrogen", argon: "argon", free: "hydrogen", local: "hydrogen" };
+const GEMINI_MODEL = { neon:"neon", carbon:"carbon", opus: "neon", sonnet: "hydrogen", haiku: "hydrogen", sol: "neon", terra: "hydrogen", luna: "hydrogen", astra: "neon", hydrogen: "hydrogen", argon: "neon", free: "hydrogen", local: "hydrogen" };
+export const UNATTENDED_GEMINI = "Gemini cannot run unattended: its plan mode does not block every mutating tool. Use Claude, Codex, Free or Local for scheduled plans.";
 export const fallbackEnabled = () => loadSettings().orchFallback !== "off";
 
 export const NAME = { claude: "Claude", codex: "Codex", gemini: "Gemini", free: "Free API", local: "Local" };
@@ -127,7 +151,7 @@ export const NAME = { claude: "Claude", codex: "Codex", gemini: "Gemini", free: 
 export function modelToOrchAgent(model) {
   const m = String(model || "opus").trim();
   if (["sol", "terra", "luna", "astra"].includes(m)) return "codex";
-  if (["hydrogen", "argon"].includes(m) || m.startsWith("gemini-")) return "gemini";
+  if (["hydrogen", "argon", "neon", "carbon"].includes(m) || m.startsWith("gemini-")) return "gemini";
   if (m === "free" || m === "auto" || m.includes(":")) return "free";
   if (m === "local") return "local";
   return "claude";
@@ -165,7 +189,8 @@ export function orchAvailable(agent, home, settings = loadSettings()) {
     return freeProviders().length > 0;
   }
   if (agent === "local") {
-    return Boolean(doctor().local?.ready);
+    const l = doctor("local").local;
+    return Boolean(l?.installed && l?.signedIn);
   }
   return available(agent, { write: false }, home);
 }
@@ -311,15 +336,15 @@ export function shouldHandOff({ agent, code, isError, lines = [], stopped, fallb
 export const SESSION_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const validSessionId = (v) => (typeof v === "string" && SESSION_ID_RE.test(v) && !v.startsWith("-") ? v : null);
 
-export function codexCommand({ repo, chatId, model, effort, thread, prompt, images = [], fastMode = false }) {
+export function codexCommand({ allowAstra=false, repo, chatId, model, effort, thread, prompt, images = [], fastMode = false, permissionMode, applySince }) {
   thread = validSessionId(thread);
-  const slug = resolve({ agent: "codex", model, effort }).model;
+  const slug = resolve({ agent: "codex", model, effort, allowAstra }).model;
   const cfg = [
     `model_reasoning_effort=${JSON.stringify(effort)}`,
     ...(fastMode ? ['service_tier="fast"'] : []),
     `mcp_servers.tokenwise_studio.command=${JSON.stringify(process.execPath)}`,
     `mcp_servers.tokenwise_studio.args=[${JSON.stringify(MCP)}]`,
-    `mcp_servers.tokenwise_studio.env={TOKENWISE_REPO=${JSON.stringify(repo)},TOKENWISE_PARENT=${JSON.stringify(chatId)},TOKENWISE_ORCH_AGENT="codex"}`,
+    `mcp_servers.tokenwise_studio.env={TOKENWISE_REPO=${JSON.stringify(repo)},TOKENWISE_PARENT=${JSON.stringify(chatId)},TOKENWISE_ORCH_AGENT="codex"${permissionMode ? `,TOKENWISE_PERMISSION=${JSON.stringify(permissionMode)}` : ""}${applySince ? `,TOKENWISE_APPLY_SINCE=${JSON.stringify(applySince)}` : ""}}`,
     `mcp_servers.tokenwise_studio.default_tools_approval_mode="approve"`,
   ].flatMap((v) => ["-c", v]);
   // `exec resume` does not accept -C/--sandbox: cwd comes from spawn, the sandbox from config.
@@ -330,7 +355,7 @@ export function codexCommand({ repo, chatId, model, effort, thread, prompt, imag
 }
 
 /** Build the Antigravity (agy) headless invocation for the Gemini orchestrator. */
-export function geminiCommand({ repo, chatId, model = "hydrogen", effort = "medium", prompt = "", guide = "" }) {
+export function geminiCommand({ repo, chatId, model = "hydrogen", effort = "medium", prompt = "", guide = "", permissionMode, applySince }) {
   const slug = agySlug(model, effort);
   const fullPrompt = `<instructions>\n${guide}\n${GEMINI_NOTE(chatId)}\n</instructions>\n\n${prompt}`;
   const args = [
@@ -340,12 +365,16 @@ export function geminiCommand({ repo, chatId, model = "hydrogen", effort = "medi
     "--dangerously-skip-permissions",
     "--output-format", "stream-json",
     "--print-timeout", "0s",
+    // `--mode plan` alone blocks neither commands nor writes; the deny rules do.
+    ...(permissionMode === "plan-only" ? ["--settings", JSON.stringify({ permissions: { deny: ["command(*)", "write_file(*)"] } })] : []),
   ];
   const env = {
-    ...process.env,
+    ...(permissionMode === "plan-only" ? workerEnv("gemini", "antigravity") : process.env),
     TOKENWISE_REPO: repo,
     TOKENWISE_PARENT: chatId,
     TOKENWISE_ORCH_AGENT: "gemini",
+    ...(permissionMode ? { TOKENWISE_PERMISSION: permissionMode } : {}),
+    ...(applySince ? { TOKENWISE_APPLY_SINCE: applySince } : {}),
   };
   return { cmd: findAgy() || "agy", args, env };
 }
@@ -418,15 +447,16 @@ export class Chats {
       .sort((a, b) => b.created.localeCompare(a.created));
   }
 
-  send({ id, message, model, effort, images = [], force, explicit, shootout = false, mentions, team: teamOverride, permissionMode } = {}) {
+  send({ id, message, resumeOrigin, resumeContext, model, effort, images = [], force, explicit, shootout = false, mentions, team: teamOverride, permissionMode, fullAuto = false, fullPermission = false, unattended = false } = {}) {
     const settings = loadSettings();
     model = model || settings.defaultModel;
+    if (model === "argon") model = "neon"; // renamed by Google; older chats and schedules still send it
     effort = effort || settings.defaultEffort;
     const attachments = validateImages(this.jobs.repo, images);
     if (typeof message !== "string") throw new Error("message must be a string");
     if (!message.trim() && !attachments.length) throw new Error("empty message");
     const codexModels = ["luna", "terra", "sol", "astra"];
-    const geminiModels = ["hydrogen", "argon"];
+    const geminiModels = ["hydrogen", "argon", "neon", "carbon"];
     const validOrchModel = ["opus", "sonnet", "haiku", ...codexModels, ...geminiModels, "free", "local", "auto"].includes(model)
       || (typeof model === "string" && /^(nvidia|openrouter|groq|mistral|custom):[\w.\/:-]+$/.test(model));
     if (!validOrchModel) throw new Error("unsupported orchestrator model");
@@ -437,8 +467,23 @@ export class Chats {
     }
     if (explicit !== undefined && typeof explicit !== "boolean") throw new Error("explicit must be true or false");
     if (shootout !== undefined && typeof shootout !== "boolean") throw new Error("shootout must be true or false");
-    if (permissionMode != null && permissionMode !== "plan-only") throw new Error("permissionMode override must be plan-only");
-    const turnPerm = permissionMode === "plan-only" ? "plan-only" : settings.permissionMode;
+    if (permissionMode != null && !["plan-only", "ask"].includes(permissionMode)) throw new Error("Expected read-only or review mode");
+    if (permissionMode === "ask" && fullPermission) throw new Error("Review cannot grant Full Permission.");
+    if (typeof fullAuto !== "boolean" || typeof fullPermission !== "boolean") throw new Error("Expected boolean task modes");
+    if (fullPermission && (permissionMode === "plan-only" || settings.permissionMode === "plan-only")) {
+      throw new Error("Full Permission is unavailable in plan-only mode.");
+    }
+    const guarded = settings.permissionMode === "full-auto" && fullAuto && !fullPermission && !permissionMode && !unattended && !shootout;
+    const turnPerm = permissionMode === "plan-only" || settings.permissionMode === "plan-only" ? "plan-only"
+      : permissionMode === "ask" ? "ask" : fullPermission || guarded ? "auto-apply"
+      : settings.permissionMode === "full-auto" ? "ask" : settings.permissionMode;
+    const astraAllowed = loadTeam(this.jobs.home).allow?.astra === true || process.env.TOKENWISE_CODEX_ASTRA === "1";
+    const astraAvailable = codexModels.includes(model) && hasAstra();
+    if(model==="astra" && !settings.freeMode && (!astraAllowed || !astraAvailable)) throw new Error("Codex Astra requires a listed model and project permission.");
+    const route = fullAuto ? automaticRoute({message, model, effort, images: attachments, astraAvailable, astraAllowed:astraAllowed && !unattended && !resumeContext,
+      freeMode:settings.freeMode, geminiModels:geminiModels.includes(model) && !settings.freeMode ? geminiFamilies() : []},
+      settings, settings.smartBudget || (settings.autoAstra && astraAvailable) ? limits(this.jobs.home) : null) : null;
+    if (route) ({model, effort} = route);
     const mentionNames = normalizeMentions(mentions);
     if (!settings.freeMode && mentionNames.some((n) => mentionInfo(n).agent === "free") && !(settings.allowFree && loadTeam(this.jobs.home).allow?.free !== false)) {
       throw new Error("Free models are off. Turn them on in Settings (and the team options) to use @free.");
@@ -492,7 +537,18 @@ export class Chats {
     } else {
       pick = pickOrchestrator(this.jobs.home, model, effort);
     }
-    const turn = { user: message, images: attachments.map((i) => i.rel), agent: pick.agent, model: pick.model, effort: pick.effort, started: new Date().toISOString(), finished: null, cost: null, ...(shootout ? { shootout: true } : {}), ...(mentionNames.length ? { mentions: mentionNames } : {}), ...(roleOverride ? { teamOverride: roleOverride } : {}) };
+    // Antigravity's plan mode cannot be trusted to stop other mutating tools: a scheduled run never uses it.
+    if (unattended && pick.agent === "gemini") throw new Error(UNATTENDED_GEMINI);
+    const profiles = loadProfiles(this.jobs.repo);
+    const selected = roles => Object.fromEntries(Object.entries(roles || {}).filter(([r]) => profiles[r]?.enabled !== false));
+    const turn = { leadName: profiles.lead.name, user: message, images: attachments.map((i) => i.rel), agent: pick.agent, model: pick.model, effort: pick.effort, started: new Date().toISOString(), finished: null, cost: null, ...(shootout ? { shootout: true } : {}), ...(mentionNames.length ? { mentions: mentionNames } : {}), ...(roleOverride ? { teamOverride: roleOverride } : {}) };
+    if (route) turn.autoRoute = route;
+    if (resumeOrigin) turn.resumeOrigin = resumeOrigin;
+    turn.permissionMode = turnPerm;
+    if (permissionMode && !unattended) turn.requestedMode = permissionMode;
+    const applySince = fullPermission || guarded ? turn.started : null;
+    if (guarded) turn.guardedApply = true;
+    if (fullPermission) turn.fullPermission = true;
     if (pick.reason) turn.handoff = { from: pick.from || "claude", reason: pick.reason };
     c.turns.push(turn);
     this.save(c);
@@ -500,7 +556,8 @@ export class Chats {
     const mcpFile = this.f(id, "mcp.json");
     const writeMcpConfig = (orchAgent) => {
       const env = { TOKENWISE_REPO: this.jobs.repo, TOKENWISE_PARENT: id, TOKENWISE_ORCH_AGENT: orchAgent };
-      if (turnPerm === "plan-only") env.TOKENWISE_PERMISSION = "plan-only";
+      env.TOKENWISE_PERMISSION = turnPerm;
+      if (applySince) env.TOKENWISE_APPLY_SINCE = applySince;
       fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { "tokenwise-studio": {
         command: process.execPath, args: [MCP], env,
       } } }));
@@ -509,8 +566,9 @@ export class Chats {
     const team = loadTeam(this.jobs.home);
     const allowFree = settings.freeMode || (settings.allowFree && team.allow?.free !== false);
     const pacing = pick.agent === "claude" && !settings.freeMode ? claudePacing(this.jobs.home, { settings }) : null;
-    const baseG = buildGuide(turnPerm, {
+    const baseG = [buildGuide(turnPerm, {
       instructions: loadInstructions(this.jobs.repo),
+      profiles,
       turnBudget: settings.turnBudget,
       isGit: this.jobs.isGit(),
       pacing,
@@ -520,13 +578,15 @@ export class Chats {
       shootout: !!shootout,
       mentions: mentionNames,
       robloxPlaytest: { enabled: !!settings.playtestEnabled, rojo: !!findRojoProject(this.jobs.repo), studioMcpFound: !!locateStudioMcp().found },
+      autoContinue: settings.autoContinue !== false,
       delegationFirst: !!settings.delegationFirst,
       team,
-      research: !settings.freeMode && Boolean(roleOverride?.research || team?.roles?.research),
-    });
-    const tg = [settings.freeMode ? "" : teamGuide(team, { pacing, allowFree, freeMode: settings.freeMode }), overrideGuide(roleOverride, { allowFree })].filter(Boolean).join("\n");
-    const guide = tg ? baseG + "\n\n" + tg : baseG;
-    const allowedTools = turnPerm === "plan-only" ? ALLOWED.filter((t) => t !== "mcp__tokenwise-studio__job_merge") : ALLOWED;
+      research: profiles.research.enabled !== false && !settings.freeMode && Boolean(roleOverride?.research || team?.roles?.research),
+    }), memoryGuide(this.jobs.repo, "lead")].filter(Boolean).join("\n\n");
+    const tg = [settings.freeMode ? "" : teamGuide({ ...team, roles: selected(team.roles) }, { pacing, allowFree, freeMode: settings.freeMode }), overrideGuide(roleOverride && selected(roleOverride), { allowFree })].filter(Boolean).join("\n");
+    const guard = guarded ? "\nReview and apply routine work now. Stop for explicit user approval before destructive, external, billing, production, privacy or security changes. If job_merge requires review, preserve that job and ask once for approval in the UI. Continue independent work." + (settings.selfReview ? " job_merge runs an additional read-only review automatically. Do not start a duplicate review or discard jobs awaiting approval." : "") : "";
+    const guide = guard + (tg ? baseG + "\n\n" + tg : baseG);
+    const allowedTools = leadAllowedTools(turnPerm);
 
     const log = fs.createWriteStream(this.f(id, "jsonl"), { flags: "a" });
     const w = (stream, line) => log.write(JSON.stringify({ t: Date.now(), stream, line: scrubBase64Images(line), turn: ti, agent: turn.agent, ...(stream === "user" ? { images: turn.images, ...(turn.mentions ? { mentions: turn.mentions } : {}) } : {}) }) + "\n");
@@ -574,7 +634,7 @@ export class Chats {
       this.save(cur);
       const failed = cur.status === "failed";
       let readyJobs = 0;
-      try { readyJobs = this.jobs.list().filter((j) => j.parent === id && j.write && j.status === "done" && j.created >= turn.started).length; } catch {}
+      try { readyJobs = this.jobs.list().filter((j) => j.parent === id && j.created >= turn.started && jobReadyForReview(j)).length; } catch {}
       const n = turnNotice({ turn: cur.turns[ti], chatTitle: cur.title, failed, stopped: stopped || cur.status === "stopped", readyJobs });
       const durationMs = Date.parse(cur.turns[ti].finished) - Date.parse(turn.started || "");
       if (n) notify({ ...n, repo: this.jobs.repo, chat: id, key: `turn:${id}:${ti}`, durationMs: Number.isFinite(durationMs) ? durationMs : undefined });
@@ -587,6 +647,7 @@ export class Chats {
     const attemptMidTurnHandoff = (agent, { code, isError, tail, stopped, spawnFailed, resetsAt }) => {
       if (spawnFailed || force) return false;
       const alt = nextOrchestrator(agent, { home: this.jobs.home, model, effort, tried: triedAgents });
+      if (unattended && alt?.agent === "gemini") return false;
       if (!shouldHandOff({
         agent, code, isError, lines: tail, stopped,
         fallbackEnabled: fallbackEnabled() && !(force && explicit === true),
@@ -612,7 +673,7 @@ export class Chats {
     const run = (agent) => {
       triedAgents.push(agent);
       const t = c.turns[ti];
-      const prompt = buildPrompt(c, ti, agent, message);
+      const prompt = buildPrompt(c, ti, agent, resumeContext ? message+"\n"+resumeContext : message);
       const imagePaths = attachments.map((i) => i.abs);
 
       if (agent === "free" || agent === "local") {
@@ -628,7 +689,7 @@ export class Chats {
           model: t.model,
           guide,
           prompt,
-          permissionMode: turnPerm,
+          permissionMode: turnPerm, applySince,
           chatFn: this.chatFn,
           signal: ac.signal,
           onUsage: (u) => {
@@ -694,18 +755,22 @@ export class Chats {
         return;
       }
 
-      let cmd, args, childEnv = process.env;
+      // A plan-only (and so unattended) lead gets the same allow-listed environment as a worker, not every key and token of the user.
+      let cmd, args, childEnv = turnPerm === "plan-only" ? workerEnv(agent) : process.env;
       if (agent === "codex") {
-        ({ cmd, args } = codexCommand({ repo: this.jobs.repo, chatId: id, model: t.model, effort: t.effort, thread: c.codexThread, images: imagePaths, fastMode: settings.fastMode, prompt: `<instructions>\n${guide}\n${CODEX_NOTE}\n</instructions>\n\n${prompt}` }));
+        ({ cmd, args } = codexCommand({ allowAstra:astraAllowed, permissionMode: turnPerm, applySince, repo: this.jobs.repo, chatId: id, model: t.model, effort: t.effort, thread: c.codexThread, images: imagePaths, fastMode: settings.fastMode, prompt: `<instructions>\n${guide}\n${CODEX_NOTE}\n</instructions>\n\n${prompt}` }));
       } else if (agent === "gemini") {
-        ({ cmd, args, env: childEnv } = geminiCommand({ repo: this.jobs.repo, chatId: id, model: t.model, effort: t.effort, prompt, guide }));
+        ({ cmd, args, env: childEnv } = geminiCommand({ permissionMode: turnPerm, applySince, repo: this.jobs.repo, chatId: id, model: t.model, effort: t.effort, prompt, guide }));
       } else {
         cmd = "claude";
         args = ["-p", [prompt, imageNote(imagePaths)].filter(Boolean).join("\n\n"), "--model", t.model, "--effort", t.effort,
           "--output-format", "stream-json", "--verbose",
           "--mcp-config", mcpFile, "--strict-mcp-config",
-          "--permission-mode", "default", "--disallowedTools", "Edit", "Write", "MultiEdit", "NotebookEdit",
-          "--append-system-prompt", guide,
+          "--permission-mode", "default", "--disallowedTools", ...leadDisallowedTools(turnPerm),
+          // Hooks in a repo's .claude/settings.json would run code from the checkout: only the user's own settings load.
+          // That also stops CLAUDE.md loading, so it is passed as labelled plain text instead.
+          "--setting-sources", "user",
+          "--append-system-prompt", [guide, claudeMemoryGuide(this.jobs.repo)].filter(Boolean).join("\n\n"),
           ...(settings.fastMode ? ["--settings", JSON.stringify({ fastMode: true })] : []),
           "--allowedTools", ...allowedTools];
         if (validSessionId(c.sessionId)) args.push("--resume", c.sessionId);

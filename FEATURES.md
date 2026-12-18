@@ -30,17 +30,17 @@ Version 0.10.1: verified commit-pinned updates, hardened Windows tool resolution
 - **Does not over-delegate.** Small tasks (about 10 tool calls or fewer) stay inline. Why: subagents start cold, so tiny delegations cost more than they save.
 - **External workers.** Codex for images, Gemini via Antigravity, free NVIDIA models, local Ollama. Why: you use every plan you already pay for.
 - **Three hosts.** Works in Claude Code, Codex CLI and Gemini CLI. Why: any agent can hand work to the others.
-- **Live plan limits.** Claude and Codex 5-hour and weekly usage shown in the sidebar; readings from before a reset are ignored. Why: routing uses current numbers, not stale ones.
+- **Live plan limits.** Claude and Codex 5-hour and weekly usage in Settings → Limits; the sidebar mentions a plan only when it is near or at its limit. Readings from before a reset are ignored. Why: routing uses current numbers, and you hear about limits only when they matter.
 - **Worker fallback chain.** Pre-start skip of plans at the threshold, plus a re-run on the next worker after a rate-limit error. Why: a run finishes even when one plan is exhausted.
 - **Orchestrator fallback and Free mode.** Orchestrator fallback chain `claude → codex → gemini → free → local` (reorderable in Settings, honoring `automatic` / `ask me` / `off`, cooldowns, and pacing). Gemini orchestrates through Antigravity (on by default; registered via `agy mcp add` in `setup` and toggled in Settings). Free and local (Ollama) orchestrators run an in-process tool loop with read-only repo tools and delegation/review tools, keeping a compact running chat history. **Free mode** ("Free mode — no plan usage" in Settings and the model picker) forces the orchestrator and every worker role to free/local and refuses delegations to paid agents. Why: the chat continues even when paid plans are exhausted or when you want zero plan usage.
 
 ### Orchestration and review
 - **Isolated worktrees.** Each write job works on its own branch from `HEAD`. Why: parallel workers cannot collide, and your tree stays untouched.
-- **Team cards.** Each worker shows agent, model, effort and live progress. Why: you see who is doing what.
+- **Worker cards.** While a turn runs, one line shows which bots are working; open Details for each worker's agent, model, effort and time. Why: you see who is doing what without reading a dashboard.
 - **Per-file review, apply, commit.** Why: you decide what enters the project.
-- **Team panel and composer picker.** Auto, or pick agent, model and effort per role (code, quick work, reviews, images, research); presets quality, balanced, cheap, and free. Open the Team popover directly from the composer to see TB 4.0 scores, cost hints, plan-limit bars, and a one-line "why", and apply changes to the project or for one message only. Why: control when you want it, defaults when you do not.
-- **Composer model picker.** Compact orchestrator button next to Send (⌘/) with Claude (Opus/Sonnet/Haiku), Codex (Sol/Terra/Luna), Gemini (Hydrogen/Argon), Free, and Local orchestrators, effort sub-choice (low/medium/high/xhigh), fast mode toggle, **Free mode — no plan usage** toggle with a "Free" badge and benchmark note (`TB 4.0 ≈ 40 vs Opus 5.5 64.8`), and live plan-limit switch hints. Why: the most-used choice is one click away.
-- **Per-message `@mentions` routing.** Type `@` in the composer for `@codex`, `@claude`, `@gemini`, `@free`, `@local`, or models (`@sol`, `@terra`, `@luna`, `@opus`, `@sonnet`, `@haiku`, `@hydrogen`, `@argon`); validated server-side and injected into the orchestrator guide for that message only. Why: steer a single turn without changing project team settings.
+- **Team.** Auto, or pick agent, model and effort per role (code, quick work, reviews, images, research); presets quality, balanced, cheap and free. The project's team lives in Settings → Team (click the bots); a different team for one message is in the composer's + menu and shows as a chip. Why: control when you want it, defaults when you do not.
+- **Composer model menu.** One button next to Send (⌘/): Auto, the models of your connected services, and effort. One line about limits, only when near or at them. Free mode (no plan usage) and Fast mode are in Settings → Models. Why: the most-used choice is one click away.
+- **Per-message `@mentions` routing.** Type `@` in the composer for `@codex`, `@claude`, `@gemini`, `@free`, `@local`, or models (`@sol`, `@terra`, `@luna`, `@opus`, `@sonnet`, `@haiku`, `@hydrogen`, `@neon`); validated server-side and injected into the orchestrator guide for that message only. Why: steer a single turn without changing project team settings.
 - **Research role.** Read-only web search on Claude and Codex, with numbered citations and a Sources list. Why: answers you can check.
 - **Test runner.** Per-project test command, a Run tests button per job, optional run before Apply, and a `job_test` tool for the orchestrator. Why: pass or fail sits next to the diff.
 - **Undo Apply.** A git snapshot before every Apply; Undo restores only the files it touched and refuses if they changed since. Why: applying is never a one-way door, and your own edits are never lost.
@@ -76,8 +76,8 @@ Version 0.10.1: verified commit-pinned updates, hardened Windows tool resolution
 ### Chat and workflow
 - **Chat folders, pinning and date groups.** Create, rename, pin, collapse and delete per-project folders (stored in `.tokenwise-studio/folders.json`; deleting a folder keeps its chats unfiled). Drag chats into folders or use "Move to folder" in the chat menu for keyboard navigation, with Today, Yesterday, Previous 7 days and Older date groups inside each folder and for unfiled chats. Why: long-lived projects stay organised without hiding active tasks.
 - **Chat search.** Full-text search in the sidebar and `⌘K` command palette (`GET /api/search?q=`, `src/search.js`) across chat titles, user messages and replies, with case- and diacritic-insensitive matching (including Turkish `ı/İ/ş/ğ/ü/ö/ç`), ranked snippets with safe highlighted matches, and click-to-jump scrolling to the matched message. Why: find past decisions and fixes across long-running projects in seconds.
-- **Command palette and shortcuts sheet.** Press `⌘K` (`Ctrl+K` elsewhere) for fuzzy search over chats, folders, actions and recent files from the side panel, or `?` for a full keyboard-shortcuts sheet. Why: jump anywhere or trigger actions without leaving the keyboard.
-- **Effort-aware working animations.** Running turns scale indicator motion and worker card progress speed with turn/worker effort (`low` through `xhigh`), paired with a sticky "Working · Stop" banner at the top of the chat, `prefers-reduced-motion` support, and a Settings toggle (`animations`). Why: clear live progress cues without visual noise.
+- **Command palette and shortcuts sheet.** Press `⌘K` (`Ctrl+K` elsewhere) for fuzzy search over chats, folders, actions, every setting and recent files, or `?` for the keyboard-shortcuts sheet. Why: anything that is not on the main screen is one search away.
+- **Calm progress.** A running turn is one line with the lead's bot: "Reading the project", "Running the tests", "2 tasks in progress". Respects `prefers-reduced-motion` and the `animations` setting. Why: clear live progress without visual noise.
 - **Rojo project map and Studio error import.** Builds a compact Rojo-aware project map (`project_map`), imports Studio Output logs with Rojo file:line stack mapping, and runs read-only playtests directly through Roblox Studio's `StudioMCP` (`src/studiomcp.js`, `src/studioproxy.js`, `src/playtest.js`). Why: debug and verify Roblox experiences without letting any worker edit the `.rbxl` outside Rojo.
 - **Playtest worker & Safety.** Before launch, `StudioMCP`'s macOS code signature and Roblox Team ID are verified and secrets are stripped from its environment; a studio-owned MCP proxy exposes only an explicit allowlist of play/read/input tools (blocking `multi_edit`, `save_place`, `insert_asset`, `upload_image`, `generate_*`, and `execute_luau`), enforces call/screenshot/time caps (40 calls / 25 shots / 10 min) plus a live UI stop button, stores screenshots separately with base64 scrubbed from logs, treats all console/screen output strictly as untrusted data, and presents a structured report with thumbnails and "Ask to fix".
 - **Workspace side panel.** Project files, diffs, image and page previews, and a "This chat" tab with the files touched in the current chat. Paths are confined to the project and secret files are blocked. Why: look around without leaving the studio.
@@ -85,7 +85,7 @@ Version 0.10.1: verified commit-pinned updates, hardened Windows tool resolution
 - **Compaction fix.** Compaction no longer repeats on every turn, and non-git folders offer a one-click git setup. Why: long chats and new projects just work.
 - **Images in chat.** Paste, drag or attach; forwarded to Claude and Codex workers. Why: show a bug instead of describing it.
 - **Generated images inline.** Thumbnails, lightbox, applied like any file. Why: icons and banners go through the same review.
-- **Collapsible thinking steps.** Why: a calm transcript with the reasoning one click away.
+- **One Details line per answer.** Steps, thinking, workers, model, tokens and cost fold into it. Errors, skipped commands, failed tests and changes not applied yet never do. Why: a calm transcript that cannot hide a problem.
 - **Compaction.** Past a threshold (default 120k tokens), a Haiku summary starts a fresh session; the full history stays visible. Why: long chats stay affordable.
 - **Chat export and backups.** Markdown or JSON, `tokenwise-studio export`, backup of all chats. Why: nothing is lost with a browser or app window.
 - **Project instructions** (`TOKENWISE.md`), with a section for workers. Why: rules are written once; they cannot override review or plan-only.
@@ -107,23 +107,32 @@ Version 0.10.1: verified commit-pinned updates, hardened Windows tool resolution
 - **Automatic updates** (default): the studio installs new versions in the background, at most once a day, never while work is running and never over a git checkout; you press Restart now when it suits you. Modes: Automatic, Notify only, Off.
 - `update` reinstalls, rebuilds the app and stops running studio servers so windows reload on the new version.
 
+### Simple by default: connected services only, Auto model
+
+- Choice lists show only what you can use: one subscription means only that subscription. A Connections screen separates "Connected" from "Not connected" with one action each (Sign in opens Terminal with a fixed command; the screen notices the sign-in by itself).
+- Auto picks the model and effort for each task and is the default. Pick a model by hand and Auto turns off.
+- Nothing connected: one clear "Connect a service" step on the home screen.
+- Main screen: sidebar (New task, search, bots, chats, Settings), top bar (project, title, Activity, Workspace), composer (+, model, Send). Everything else is in Settings, Activity or ⌘K.
+- Settings has a search field, and each option has exactly one place; a test fails when a new setting has none.
+- Plan only, auto-apply and Full Permission are always shown in the composer while active.
+
 ## 4. Demo scripts
 
 ### 5-minute walkthrough
-1. **(0:00)** Open the Mac app, pick a project. Point out the sidebar: plan limits and the orchestrator card.
-2. **(0:30)** Open the model guide and the benchmarks table. Show that free models are ranked by TB 4.0.
-3. **(1:00)** Open the Team panel: Auto, then the cheap preset. Show per-role choices.
+1. **(0:00)** Open the Mac app, pick a project. Point out how little is on screen: a task, the bots, your chats.
+2. **(0:30)** Settings → Models: open the model guide and the benchmarks table. Show that free models are ranked by TB 4.0.
+3. **(1:00)** Click the bots to open the team: Auto, then the cheap preset. Show per-role choices.
 4. **(1:30)** Paste a screenshot of a bug and ask: "Fix this. Delegate independent fixes as write jobs."
-5. **(2:00)** Watch the team cards fill in: different agents, models, efforts. Expand a Thinking section.
-6. **(3:00)** Open the review drawer. Untick one file, press Run tests, then Apply. Show that it is staged, not committed.
+5. **(2:00)** Watch the status line and the working bots. Open Details: different agents, models, efforts, and the thinking.
+6. **(3:00)** Press Review on the changed files. Untick one file, press Run tests, then Apply. Show that it is staged, not committed.
 7. **(3:45)** Ask for an icon. Show the generated image inline and apply it.
 8. **(4:15)** Open Settings: permission modes, on-limit switch, threshold. Show the Usage screen.
 9. **(4:45)** Show a notification arriving and clicking it. Close with the fallback story: when Claude runs out, Codex Sol takes over.
 
 ### 30-second version
-1. Ask for a change; the team cards show three workers with different models.
+1. Ask for a change; three bots start working, each on a different model.
 2. Open the review drawer, run tests, Apply.
-3. Point at the sidebar limits and say: when a plan fills up, the work moves to the next worker by itself.
+3. Open Settings → Limits and say: when a plan fills up, the work moves to the next worker by itself.
 
 ## 5. Numbers worth quoting
 

@@ -134,7 +134,7 @@ function buildIcon(resourcesDir) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
-export function buildApp(target = appPath(), { selfContained = false, sparkleDir = null, sparklePublicKey = null, firstNotify = true } = {}) {
+export function buildApp(target = appPath(), { register = true, selfContained = false, sparkleDir = null, sparklePublicKey = null, firstNotify = true } = {}) {
   if (selfContained && (!sparkleDir || !/^[A-Za-z0-9+/]{43}=$/.test(sparklePublicKey || ""))) {
     throw new Error("DMG builds require verified Sparkle and launcher/sparkle-public-key.txt; run scripts/sparkle-keys.sh");
   }
@@ -224,6 +224,7 @@ ${selfContained ? `  <key>SUFeedURL</key><string>https://tokenwise.site/appcast.
   if (native && !selfContained) {
     const r = run("codesign", ["--force", "--deep", "-s", "-", app]);
     if (!r.ok) console.warn(`  warning: ad-hoc signing failed (${r.out.trim().split("\n")[0]}); notifications may not work`);
+    if (!register) return app;
     // macOS only asks for notification permission for apps it knows about and that were started by
     // LaunchServices; a binary run directly is refused silently. Register the app, then post a first
     // notification through `open` so the permission prompt shows up now.

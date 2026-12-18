@@ -148,6 +148,8 @@ export function normalize(agent, entry, base) {
   if (entry.stream === "err") {
     const l = entry.line.trim();
     if (!l || /^Reading (additional )?(input|prompt) from stdin/i.test(l)) return [];
+    // Codex retries its own model list in the background; a timeout there says nothing about the task.
+    if (agent === "codex" && /\bcodex_models_manager\S*: failed to refresh available models\b/.test(l)) return [{ kind: "meta", text: short(l, 400) }];
     return [{ kind: /error|fail|denied/i.test(l) ? "error" : "meta", text: short(l, 400) }];
   }
   let e; try { e = JSON.parse(entry.line); } catch { return [{ kind: "say", text: entry.line }]; }

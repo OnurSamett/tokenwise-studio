@@ -6,7 +6,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { PassThrough } from "node:stream";
 
-import { fuzzyMatch, filterPaletteItems, formatShortcut } from "../ui/palette.js";
+import { fuzzyMatch, filterPaletteItems, formatShortcut, PALETTE_ACTIONS, PALETTE_SETTINGS } from "../ui/palette.js";
+import { OPTIONS } from "../ui/settings.js";
 import { loadSettings, saveSettings } from "../src/settings.js";
 import { handler, initServer } from "../src/ui.js";
 
@@ -81,7 +82,7 @@ test("settings.js: animations defaults to true, persists, and validates boolean"
   }
 });
 
-test("UI static server serves /sidebar.js and /palette.js modules", async () => {
+test("UI static server serves every module and stylesheet the page loads", async () => {
   const repo = tmp("tw-uimod-repo-");
   try {
     execFileSync("git", ["init", "-q"], { cwd: repo });
@@ -91,7 +92,11 @@ test("UI static server serves /sidebar.js and /palette.js modules", async () => 
 
     await initServer({ repo });
 
-    for (const p of ["/sidebar.js", "/palette.js"]) {
+    const ui = new URL("../ui/", import.meta.url), page = fs.readFileSync(new URL("index.html", ui), "utf8");
+    const files = new Set([...page.matchAll(/from "(\/[\w-]+\.js)"/g), ...page.matchAll(/href="(\/[\w-]+\.css)"/g)].map((m) => m[1]));
+    for (const f of files) if (f.endsWith(".js")) for (const m of fs.readFileSync(new URL("." + f, ui), "utf8").matchAll(/from "\.(\/[\w-]+\.js)"/g)) files.add(m[1]);
+    assert.ok(files.size > 15, "the page's imports were found");
+    for (const p of files) {
       const req = new PassThrough();
       req.method = "GET";
       req.url = p;
@@ -105,11 +110,25 @@ test("UI static server serves /sidebar.js and /palette.js modules", async () => 
       };
       req.end();
       await handler(req, res);
-      assert.equal(status, 200);
-      assert.match(String(headers["content-type"]), /application\/javascript/);
-      assert.ok(Buffer.concat(chunks).toString("utf8").includes("export function"));
+      assert.equal(status, 200, p);
+      assert.match(String(headers["content-type"]), p.endsWith(".css") ? /text\/css/ : /application\/javascript/, p);
+      assert.ok(Buffer.concat(chunks).length > 0, p);
     }
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("every function that left the main screen is in the command palette", () => {
+  const page = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8");
+  const build = page.slice(page.indexOf("function buildPaletteItems()"), page.indexOf("\n}\n", page.indexOf("function buildPaletteItems()")));
+  for (const id of PALETTE_ACTIONS) assert.ok(build.includes(`act("${id}",`), "missing palette action: " + id);
+  assert.match(build, /for \(const o of OPTIONS\)/, "every setting is listed");
+  for (const id of PALETTE_SETTINGS) assert.ok(OPTIONS.some((o) => o.id === id), "missing setting: " + id);
+});
+
+test("quiet palette items appear only after typing", () => {
+  const items = [{ label: "New task" }, { label: "Fast mode", quiet: true }];
+  assert.deepEqual(filterPaletteItems("", items).map((x) => x.item.label), ["New task"]);
+  assert.deepEqual(filterPaletteItems("fast", items).map((x) => x.item.label), ["Fast mode"]);
 });
