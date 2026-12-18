@@ -1,9 +1,6 @@
-<p align="center"><img src="assets/logo.png" width="112" alt="tokenwise studio logo"></p>
+[![tokenwise studio — Give your agents a task. Review their changes in one place.](assets/cover.png)](https://tokenwise.site/studio/)
 
-<h1 align="center">tokenwise studio</h1>
-
-<p align="center"><b>An open-source workspace for AI coding agent orchestration.</b><br>
-Coordinate Claude, Codex, Gemini, Cursor and other workers, review changes in isolated Git worktrees, and track usage. Runs on your machine with no tokenwise account.</p>
+Open a Git project, describe a change and review the resulting files in one workspace. Studio runs on your machine. Connect the providers you use, including Claude, Codex, Gemini and Cursor, or configure a local model. You don't need a tokenwise account.
 
 <p align="center">
   <a href="https://github.com/OnurSamett/tokenwise-studio/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/OnurSamett/tokenwise-studio?style=social"></a>
@@ -13,25 +10,35 @@ Coordinate Claude, Codex, Gemini, Cursor and other workers, review changes in is
   <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/github/package-json/v/OnurSamett/tokenwise-studio?label=version"></a>
 </p>
 
-<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#preview">Preview</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
+<p align="center"><a href="https://tokenwise.site/studio/">Website</a> · <a href="#install">Install</a> · <a href="#from-a-bug-report-to-a-reviewed-fix">Walkthrough</a> · <a href="#preview">Preview</a> · <a href="#how-it-works">How it works</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/OnurSamett/tokenwise">tokenwise skill</a></p>
 
 <p align="center"><b>Getting started:</b> <a href="docs/getting-started.md">English</a> · <a href="docs/baslangic.md">Türkçe</a> · <a href="docs/setup-es.md">Español</a> · <a href="docs/setup-de.md">Deutsch</a> · <a href="docs/setup-fr.md">Français</a></p>
 
-<p align="center">Help us reach more people. <a href="https://github.com/OnurSamett/tokenwise-studio">Star tokenwise studio on GitHub</a>.</p>
+## From a bug report to a reviewed fix
 
-<p align="center"><img src="assets/chat-ready.jpg" alt="tokenwise studio: the orchestrator split a task between a Codex Sol worker and a Claude Haiku worker, and 3 files are ready for review" width="900"></p>
+> In Orbit, sharing a trail link loses the selected difficulty after refresh. Reproduce it, add a regression test and show me the smallest fix. Leave the layout alone.
 
-You describe a task in one chat. The selected orchestrator can plan it and hand pieces to workers that fit: Codex Sol for code, Claude Haiku for reading and search, Gemini, Cursor, free hosted models, or a local model. Each writing worker has its own git worktree. Nothing touches your project until you apply the diff. There is no tokenwise account. Hosted free models stay off until you opt in.
+With manual approval enabled, here's what to look for at each step.
 
-[tokenwise](https://github.com/OnurSamett/tokenwise) is the companion skill for Claude Code, Codex CLI and Gemini CLI. It runs inside your existing agent in the terminal or a supported IDE integration, helping choose a model and effort. tokenwise studio is a separate desktop and local web app with worker orchestration, worktrees and visual review. Use either independently or use both together; IDE support depends on the agent integration.
+1. **Reproduce the failure.** Start with `/trails?difficulty=easy`. Check whether the URL changes on reload or the page simply ignores it. That distinction narrows the search to the router or the filter state.
+2. **Keep the patch isolated.** A writing worker gets a separate Git worktree. Ask for a test that fails before the fix and passes afterwards. Check a link without a filter too.
+3. **Inspect the diff.** Open the files in the review drawer. The parser and its test belong together. Leave any unrelated layout edits unchecked. Applying the selected files stages them for your own commit.
 
-![Studio workflow: task, agents, isolated Git worktrees, review and apply, with usage and limits](assets/studio-workflow.png)
+[![Studio review drawer with per-file changes](assets/review-drawer.jpg)](assets/review-drawer.jpg)
 
-*Illustrative workflow. Available agents depend on your setup; writing workers use isolated Git worktrees.*
+**Already working in a terminal?** The [tokenwise skill](https://github.com/OnurSamett/tokenwise) helps your existing coding agent choose models and reasoning effort. Studio adds a project workspace, isolated workers and visual review. Either works independently.
 
 ## Preview
 
 > These screenshots use sample data from the Orbit project in a local development build. The [public installer](#install) does not include these updates yet.
+
+### Meet the team
+
+[![Atlas leads, Leo codes, Nova handles quick tasks, Mira reviews, Sage researches and Pixel makes images](assets/team.png)](assets/brand/bots/)
+
+The names describe roles. The model behind each role depends on your project settings and connected providers. Choose the teammates you want to use for this project.
+
+For the Orbit bug, **Atlas** can coordinate the work, **Leo** can fix the filter and **Mira** can check whether the test catches the original failure. **Nova** can find existing fixtures. Bring in **Sage** if you need to check router documentation or **Pixel** for a separate illustration request. A small fix can stay with one worker.
 
 ### Match the model to the work
 
@@ -40,6 +47,10 @@ A typo in a heading can be a good job for Luna. Studio suggests the switch right
 [![Studio suggesting Luna for a small correction](assets/studio-advice.png)](assets/studio-advice.png)
 
 For harder work, such as planning a database migration across multiple services, Studio can suggest Astra and explain the quota trade-off. Automatic Astra selection requires a supported Codex model, project permission and an explicit opt-in under **Settings → Models**.
+
+[![Studio offering Astra for a database migration across services and warning about higher quota use](assets/studio-astra.png)](assets/studio-astra.png)
+
+The example uses a simulated Codex connection with Astra available. You can ignore the suggestion and keep your selected model.
 
 ### Select an element and describe the change
 
@@ -63,6 +74,17 @@ Open a static HTML file, choose **Visual edit** and select a button. Studio puts
 | **Voice** | Dictate a draft and listen to replies where speech is supported. |
 
 [Explore the preview in English or Turkish](https://tokenwise.site/studio/#studio-preview)
+
+<details>
+<summary>Türkçe • Orbit örneğiyle Studio nasıl çalışır?</summary>
+
+Bir parkur bağlantısını yenileyince zorluk filtresi kayboluyor. Studio’ya hatayı tarif edip yalnızca filtreyi düzeltmesini ve bir test eklemesini iste. Yazma yetkisi olan ajan ayrı bir Git çalışma ağacında çalışır. Manuel onay modunda değişiklikleri dosya dosya inceleyip seçtiklerini kendi projene uygularsın. Commit sana kalır.
+
+Önizleme sürümünde proje ekibini seçebilirsin. Örneğin Atlas işi koordine eder, Leo düzeltmeyi hazırlar, Mira aynı hatanın tekrarlanmasını önleyen testi inceler. Basit bir yazım hatasında Luna önerilebilir. Birden fazla servisi etkileyen veritabanı geçişinde Astra önerisi ek kota uyarısıyla görünür. Otomatik Astra seçimi ayrıca izin gerektirir.
+
+[Kurulum rehberi](docs/baslangic.md) · [Türkçe önizleme](https://tokenwise.site/studio/#studio-preview)
+
+</details>
 
 ## Usage and cost
 
@@ -436,6 +458,8 @@ Jobs fall back automatically along `codex → gemini → claude → free → loc
 ## Contributing
 
 Issues and pull requests are welcome. For a bigger change, open an issue first so we can agree on the approach. Run the tests with `npm test` before sending a PR. Real-world notes on which model and effort worked for which task are useful too.
+
+[Studio logo (SVG)](assets/brand/logo.svg) · [App icon (PNG)](assets/brand/logo.png) · [Standalone mark](assets/brand/logo-mark.svg) · [Agent artwork](assets/brand/bots/)
 
 ## License
 

@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Nova — Quick">
+  <defs>
+    <clipPath id="bclip">
+      <path d="M28.07 51.32 A20 20 0 0 1 57.01 35.14 A4.5 4.5 0 0 0 61.37 34.97 A20.5 20.5 0 0 1 92.48 51.67 A4.5 4.5 0 0 0 94.36 55.15 A19.5 19.5 0 0 1 83.62 90.49 A4.5 4.5 0 0 0 80.18 92.26 A26 26 0 0 1 38.41 91.71 A4.5 4.5 0 0 0 35.28 89.87 A19.5 19.5 0 0 1 26.2 54.61 A4.5 4.5 0 0 0 28.07 51.32 Z"/>
+    </clipPath>
+    <radialGradient id="body" gradientUnits="userSpaceOnUse" cx="38" cy="100" fx="34" fy="103" r="78">
+      <stop offset="0" stop-color="#ffd4e3"/>
+      <stop offset=".2" stop-color="#f59ec0"/>
+      <stop offset=".34" stop-color="#dc6898"/>
+      <stop offset=".66" stop-color="#ce5a93"/>
+      <stop offset="1" stop-color="#b74e92"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#fff2f7" stop-opacity=".54"/>
+      <stop offset=".55" stop-color="#ffd8e7" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#ffd4e3" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sh">
+      <stop offset="0" stop-color="#591232" stop-opacity=".14"/>
+      <stop offset=".65" stop-color="#591232" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#591232" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <style>
+    svg { --c: 6.1s; --d: -.5s; }
+    .shadow { transform-box: view-box; transform-origin: 60px 108px; }
+    .mascot { transform-box: view-box; transform-origin: 60px 99px; transform: rotate(-2.5deg) scale(.988,1.012); }
+    .motion { transform-box: view-box; transform-origin: 60px 99px; animation: idle var(--c) var(--d) cubic-bezier(.45,.05,.55,.95) infinite; }
+    .lobe-a { transform-box: view-box; transform-origin: 83px 71px; animation: wa 5.4s -2.1s ease-in-out infinite; }
+    .lobe-b { transform-box: view-box; transform-origin: 37.5px 70.5px; animation: wb 6.3s -.7s ease-in-out infinite; }
+    .gesture { transform-box: view-box; transform-origin: 41px 44px; animation: twitch-l var(--c) var(--d) ease-in-out infinite; }
+    .gesture-r { transform-box: view-box; transform-origin: 79px 44px; animation: twitch-r var(--c) var(--d) ease-in-out infinite; }
+    .face { transform-box: view-box; transform-origin: 60px 61.9px; transform: translate(1px,-1.2px); }
+    .gaze { transform-box: view-box; transform-origin: 60px 61.9px; animation: drift var(--c) var(--d) ease-in-out infinite; }
+    .eye-l, .eye-r, .blink { transform-box: fill-box; transform-origin: center; }
+    .eye-r { transform: scale(.96,.99); }
+    .blink { animation: blink var(--c) var(--d) linear infinite; }
+    .eyes-happy, .eyes-sleep { opacity: 0; }
+
+    @keyframes idle {
+      0%,100% { transform: scale(1,1); }
+      24% { transform: translateY(-.9px) scale(.986,1.014); }
+      52% { transform: translateY(.5px) rotate(1.2deg) scale(1.016,.984); }
+      76% { transform: translateY(-.7px) rotate(-.9deg) scale(.99,1.01); }
+    }
+    @keyframes wa {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(1.1px,-.2px); }
+    }
+    @keyframes wb {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(-1.1px,-.3px); }
+    }
+    @keyframes twitch-l {
+      0%,39%,56%,100% { transform: rotate(0deg); }
+      43% { transform: rotate(-7.5deg); }
+      47% { transform: rotate(3.2deg); }
+      51% { transform: rotate(-2deg); }
+    }
+    @keyframes twitch-r {
+      0%,42%,59%,100% { transform: rotate(0deg); }
+      46% { transform: rotate(5deg); }
+      51% { transform: rotate(-1.8deg); }
+    }
+    @keyframes drift {
+      0%,14%,44%,100% { transform: translate(0,0); }
+      22%,32% { transform: translate(2.5px,-1px); }
+      62%,74% { transform: translate(-2.2px,-.5px); }
+    }
+    @keyframes blink {
+      0%,31%,33.7%,76%,78.7%,81.5%,84.2%,100% { transform: scaleY(1); }
+      32.2%,77.2%,82.7% { transform: scaleY(.07); }
+    }
+
+    /* Moods via URL fragment */
+    #listening:target ~ .mascot { transform: translateY(-1.8px) rotate(-1.8deg) scale(.96,1.045); }
+    #listening:target ~ .mascot .motion { animation: listen 3.1s ease-in-out infinite; }
+    #listening:target ~ .mascot .face { transform: translate(.4px,-3.8px); }
+    #listening:target ~ .mascot .gaze, #listening:target ~ .mascot .gesture, #listening:target ~ .mascot .gesture-r { animation: none; }
+    #listening:target ~ .mascot .gesture { transform: rotate(-3.5deg); }
+    #listening:target ~ .mascot .gesture-r { transform: rotate(3.5deg); }
+    #listening:target ~ .mascot .eye-l { transform: scale(1.1,1.12); }
+    #listening:target ~ .mascot .eye-r { transform: scale(1.08,1.12); }
+
+    #thinking:target ~ .mascot { transform: rotate(4.5deg) scale(1.006,.994); }
+    #thinking:target ~ .mascot .motion { animation: think 3.6s ease-in-out infinite; }
+    #thinking:target ~ .mascot .face { transform: translate(-4.6px,-4.6px); }
+    #thinking:target ~ .mascot .gaze { animation: ponder 3.6s ease-in-out infinite; }
+    #thinking:target ~ .mascot .gesture, #thinking:target ~ .mascot .gesture-r { animation: none; }
+    #thinking:target ~ .mascot .eye-l { transform: rotate(-3deg) scale(.98,1.02); }
+    #thinking:target ~ .mascot .eye-r { transform: translateY(-.5px) rotate(3deg) scale(1.04,.6); }
+
+    #talking:target ~ .mascot { transform: rotate(-1.2deg) scale(1.024,.976); }
+    #talking:target ~ .mascot .motion { animation: talk .72s ease-in-out infinite; }
+    #talking:target ~ .mascot .face { transform: translate(.8px,-2.2px); }
+    #talking:target ~ .mascot .gaze, #talking:target ~ .mascot .gesture, #talking:target ~ .mascot .gesture-r { animation: none; }
+    #talking:target ~ .mascot .eye-l { transform: scale(1.06,.9); }
+    #talking:target ~ .mascot .eye-r { transform: scale(1.04,.9); }
+    #talking:target ~ .mascot .blink { animation: talk-eye .72s ease-in-out infinite; }
+
+    #happy:target ~ .shadow { animation: hop-sh 1.38s cubic-bezier(.42,0,.58,1) infinite; }
+    #happy:target ~ .mascot { transform: rotate(0deg) scale(1.036,.966); }
+    #happy:target ~ .mascot .motion { animation: hop 1.38s cubic-bezier(.42,0,.58,1) infinite; }
+    #happy:target ~ .mascot .face { transform: translate(0px,-3px); }
+    #happy:target ~ .mascot .gaze, #happy:target ~ .mascot .blink { animation: none; }
+    #happy:target ~ .mascot .eyes-open { opacity: 0; }
+    #happy:target ~ .mascot .eyes-happy { opacity: 1; }
+
+    #failed:target ~ .shadow { transform: scale(1.05,1); }
+    #failed:target ~ .mascot { transform: translateY(4.5px) rotate(0deg) scale(1.045,.942); }
+    #failed:target ~ .mascot .motion { animation: sigh 4.4s ease-in-out infinite; }
+    #failed:target ~ .mascot .face { transform: translate(.4px,5.2px); }
+    #failed:target ~ .mascot .gaze, #failed:target ~ .mascot .blink, #failed:target ~ .mascot .gesture, #failed:target ~ .mascot .gesture-r, #failed:target ~ .mascot .lobe-a, #failed:target ~ .mascot .lobe-b { animation: none; }
+    #failed:target ~ .mascot .gesture { transform: rotate(-6deg); }
+    #failed:target ~ .mascot .gesture-r { transform: rotate(6deg); }
+    #failed:target ~ .mascot .eye-l { transform: rotate(19deg) scale(.86,.8); }
+    #failed:target ~ .mascot .eye-r { transform: rotate(-19deg) scale(.86,.8); }
+
+    #sleeping:target ~ .shadow { transform: scale(1.07,1); }
+    #sleeping:target ~ .mascot { transform: translateY(4.5px) rotate(-1.5deg) scale(1.06,.91); }
+    #sleeping:target ~ .mascot .motion { animation: nap 5.2s ease-in-out infinite; }
+    #sleeping:target ~ .mascot .face { transform: translate(.8px,4.4px); }
+    #sleeping:target ~ .mascot .gaze, #sleeping:target ~ .mascot .blink, #sleeping:target ~ .mascot .gesture, #sleeping:target ~ .mascot .gesture-r, #sleeping:target ~ .mascot .lobe-a, #sleeping:target ~ .mascot .lobe-b { animation: none; }
+    #sleeping:target ~ .mascot .gesture { transform: rotate(-5deg); }
+    #sleeping:target ~ .mascot .gesture-r { transform: rotate(5deg); }
+    #sleeping:target ~ .mascot .eyes-open { opacity: 0; }
+    #sleeping:target ~ .mascot .eyes-sleep { opacity: 1; }
+
+    @keyframes listen {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      50% { transform: translateY(-1.5px) rotate(.8deg) scale(.984,1.018); }
+    }
+    @keyframes think {
+      0%,100% { transform: rotate(0deg) scale(1,1); }
+      50% { transform: rotate(1.6deg) translateY(-.7px) scale(.99,1.01); }
+    }
+    @keyframes ponder {
+      0%,100% { transform: translate(0,0); }
+      50% { transform: translate(-1.2px,-.8px); }
+    }
+    @keyframes talk {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      22% { transform: translateY(1.1px) scale(1.034,.968); }
+      46% { transform: translateY(-1.1px) scale(.976,1.024); }
+      70% { transform: translateY(.7px) scale(1.022,.978); }
+    }
+    @keyframes talk-eye {
+      0%,100% { transform: scale(1,1); }
+      22% { transform: scale(1.04,.88); }
+      46% { transform: scale(.97,1.05); }
+      70% { transform: scale(1.02,.92); }
+    }
+    @keyframes hop {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      16% { transform: translateY(1.5px) scale(1.05,.952); }
+      44% { transform: translateY(-5.8px) scale(.96,1.042); }
+      70% { transform: translateY(1.1px) scale(1.035,.966); }
+      85% { transform: translateY(-.4px) scale(.992,1.008); }
+    }
+    @keyframes hop-sh {
+      0%,100% { opacity: 1; transform: scale(1,1); }
+      44% { opacity: .55; transform: scale(.82,.85); }
+      70% { opacity: 1; transform: scale(1.04,1); }
+    }
+    @keyframes sigh {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      52% { transform: translateY(1.3px) scale(1.02,.98); }
+    }
+    @keyframes nap {
+      0%,100% { transform: translateY(0) scale(1,1); }
+      50% { transform: translateY(-1.2px) scale(.98,1.022); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; }
+    }
+  </style>
+  <g id="thinking"/><g id="talking"/><g id="listening"/><g id="sleeping"/><g id="failed"/><g id="happy"/>
+  <ellipse class="shadow" cx="60" cy="108" rx="34" ry="4.4" fill="url(#sh)"/>
+  <g class="mascot">
+    <g class="motion">
+      <g class="gesture">
+        <path d="M29.5 54 C25.5 40 24.5 24 32 19.5 C39.5 15 49.5 24.5 56 38 C48 44.5 36 50.5 29.5 54 Z" fill="url(#body)"/>
+        <path d="M32 43.5 C30 35.5 30 27.5 34 25.5 C38 23.5 44 29 48 37 C42.5 40.5 36.5 42.5 32 43.5 Z" fill="#9c3368" opacity=".2"/>
+      </g>
+      <g class="gesture-r">
+        <path d="M90.5 53.5 C94.5 39.5 95.5 24 88 19.5 C80.5 15 70.5 24.5 64 38 C72 44.5 84 50 90.5 53.5 Z" fill="url(#body)"/>
+        <path d="M88 43 C90 35 90 27.5 86 25.5 C82 23.5 76 29 72 37 C77.5 40.5 83.5 42.5 88 43 Z" fill="#9c3368" opacity=".2"/>
+      </g>
+      <g class="body">
+        <circle class="lobe-a" cx="83" cy="71" r="19.1" fill="url(#body)"/>
+        <circle class="lobe-b" cx="37.5" cy="70.5" r="19.1" fill="url(#body)"/>
+        <path d="M28.07 51.32 A20 20 0 0 1 57.01 35.14 A4.5 4.5 0 0 0 61.37 34.97 A20.5 20.5 0 0 1 92.48 51.67 A4.5 4.5 0 0 0 94.36 55.15 A19.5 19.5 0 0 1 83.62 90.49 A4.5 4.5 0 0 0 80.18 92.26 A26 26 0 0 1 38.41 91.71 A4.5 4.5 0 0 0 35.28 89.87 A19.5 19.5 0 0 1 26.2 54.61 A4.5 4.5 0 0 0 28.07 51.32 Z" fill="url(#body)"/>
+        <g clip-path="url(#bclip)">
+          <ellipse cx="45" cy="88" rx="20" ry="11" fill="url(#glow)"/>
+        </g>
+      </g>
+      <g class="face">
+        <g class="gaze">
+          <g class="eyes-open">
+            <g class="eye-l">
+              <g class="blink">
+                <rect x="43.5" y="52" width="9.4" height="19.8" rx="4.7" fill="#fff"/>
+              </g>
+            </g>
+            <g class="eye-r">
+              <g class="blink">
+                <rect x="67.1" y="52" width="9.4" height="19.8" rx="4.7" fill="#fff"/>
+              </g>
+            </g>
+          </g>
+          <g class="eyes-happy" fill="none" stroke="#fff" stroke-width="4.6" stroke-linecap="round">
+            <path d="M39.2 64.5 Q46.2 54.7 53.2 64.5"/>
+            <path d="M66.8 64.5 Q73.8 54.7 80.8 64.5"/>
+          </g>
+          <g class="eyes-sleep" fill="none" stroke="#fff" stroke-width="2.9" stroke-linecap="round">
+            <path d="M41.2 61.6 Q47.7 66.4 54.2 61.6"/>
+            <path d="M65.8 61.6 Q72.3 66.4 78.8 61.6"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
